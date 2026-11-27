@@ -7,7 +7,7 @@ est donné par `node tools/specs.mjs next` : quatre chiffres au minimum, puis `S
 `brouillon` → `approuvée` → `en cours` → `en revue` → `terminée` (ou `abandonnée`)
 
 - `brouillon` : rédigée par l'agent, conçue par le sous-agent `planner` (lecture seule).
-- `approuvée` : **seul l'humain** approuve, depuis le tableau de bord (`node tools/dashboard.mjs`) ou avec
+- `approuvée` : **seul l'humain** approuve, depuis le tableau de bord (double-clic sur `Tableau-de-bord`) ou avec
   `node tools/approve.mjs SPEC-NNNN`. L'approbation est enregistrée dans `docs/quality/approvals.json` avec
   l'empreinte du contrat (sections 1 à 5). Changer le statut à la main ne suffit pas : le contrôle `spec-approval`
   refuse une spec engagée sans approbation enregistrée, ou dont le contrat a changé depuis.

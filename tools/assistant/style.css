@@ -1,0 +1,109 @@
+/* Assistant S-DAL : même vocabulaire que le tableau de bord (base.css), sur une seule colonne. */
+.assist { min-height: 100%; display: grid; grid-template-rows: auto 1fr; }
+.top { background: var(--surface); border-bottom: 1px solid var(--trait); padding: 12px 24px; }
+.brand { display: flex; align-items: baseline; gap: 12px; border: 0; background: none; padding: 0; }
+.brand strong { font-size: 20px; letter-spacing: -0.01em; }
+.brand span { color: var(--encre-2); font-size: 13px; }
+.wrap { width: min(880px, 100%); margin: 0 auto; padding: 32px 24px 72px; display: grid; gap: 24px; align-content: start; }
+.wrap:focus { outline: none; }
+.lead { color: var(--encre-2); font-size: 16px; }
+
+/* Accueil : deux portes d'entrée */
+.doors { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.door { display: grid; gap: 6px; text-align: left; padding: 20px; border-radius: 4px; border: 1px solid var(--trait); border-top: 5px solid var(--ligne); background: var(--surface); align-content: start; }
+.door:hover { background: var(--ligne-pale); }
+.door b { font-size: 18px; }
+.door span { color: var(--encre-2); }
+.door .go { color: var(--ligne); font-weight: 600; margin-top: 6px; }
+
+/* Projets */
+.projects { list-style: none; margin: 0; padding: 0; }
+.project { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 16px; padding: 14px 0; border-top: 1px solid var(--trait); align-items: center; }
+.project:first-child { border-top: 0; padding-top: 0; }
+.project-id { display: grid; gap: 2px; min-width: 0; }
+.project-id b { font-size: 16px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.path { color: var(--encre-2); font-size: 13px; font-family: var(--code); overflow-wrap: anywhere; }
+.project-more { grid-column: 1 / -1; display: flex; gap: 16px; flex-wrap: wrap; font-size: 13px; }
+.tools { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 13px; color: var(--encre-2); }
+
+/* Parcours : la ligne et ses stations */
+.route { list-style: none; margin: 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; position: relative; }
+.route::before { content: ""; position: absolute; left: 12.5%; right: 12.5%; top: 9px; height: 4px; background: var(--trait); border-radius: 2px; }
+.route li { position: relative; display: grid; justify-items: center; align-content: start; gap: 6px; font-size: 13px; color: var(--encre-2); text-align: center; }
+.route li::before { content: ""; width: 14px; height: 14px; margin: 4px; border-radius: 50%; border: 2px solid var(--gris); background: var(--surface); position: relative; z-index: 1; box-sizing: border-box; }
+.route li.done::before { background: var(--ligne); border-color: var(--ligne); }
+.route li.here { color: var(--encre); font-weight: 600; }
+.route li.here::before { width: 22px; height: 22px; margin: 0; border: 5px solid var(--ligne); }
+.route li.end.here::before { background: var(--vert); border-color: var(--vert); }
+.route .fill { position: absolute; left: 12.5%; top: 9px; height: 4px; background: var(--ligne); border-radius: 2px; transition: width 0.3s ease; }
+@media (prefers-reduced-motion: reduce) { .route .fill { transition: none; } }
+
+.step-panel { gap: 18px; }
+.step-panel h2 { font-size: 21px; }
+.nav { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding-top: 6px; border-top: 1px solid var(--trait); margin-top: 4px; padding-top: 16px; }
+
+/* Choix du type */
+.types { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.type { display: grid; gap: 4px; text-align: left; padding: 12px 14px; border-radius: 4px; align-content: start; }
+.type b { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; }
+.type span { color: var(--encre-2); font-size: 14px; }
+.type small { color: var(--encre-2); font-size: 12px; }
+.type[aria-pressed="true"] { border-color: var(--ligne); background: var(--ligne-pale); box-shadow: inset 0 0 0 1px var(--ligne); }
+
+/* Champs */
+.fieldset { display: grid; gap: 6px; }
+.fieldset label, .fieldset .label { font-weight: 600; }
+.fieldset input[type="text"] { padding: 9px 12px; border: 1px solid var(--trait); border-radius: 4px; background: var(--surface); width: min(100%, 420px); font-size: 16px; }
+.fieldset .hint { color: var(--encre-2); font-size: 13px; }
+.fieldset .hint.bad { color: var(--rouge); }
+.check { display: grid; grid-template-columns: auto 1fr; gap: 10px; align-items: start; }
+.check input { width: 18px; height: 18px; margin-top: 3px; accent-color: var(--ligne); }
+.where { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; padding: 10px 12px; background: var(--fond); border-radius: 4px; }
+.where .path { flex: 1 1 260px; font-size: 14px; color: var(--encre); }
+
+/* Sélecteur de dossier */
+.picker { border: 1px solid var(--trait); border-radius: 4px; display: grid; }
+.picker-head { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; padding: 10px 12px; border-bottom: 1px solid var(--trait); background: var(--fond); }
+.picker-head .path { flex: 1 1 240px; color: var(--encre); }
+.picker-short { display: flex; gap: 6px; flex-wrap: wrap; padding: 8px 12px; border-bottom: 1px solid var(--trait); }
+.picker-short button { padding: 3px 10px; border-radius: 14px; font-size: 13px; }
+.picker-list { list-style: none; margin: 0; padding: 4px 0; max-height: 300px; overflow: auto; }
+.picker-list button { width: 100%; text-align: left; border: 0; border-radius: 0; background: none; padding: 7px 14px; display: flex; gap: 10px; align-items: center; }
+.picker-list button:hover { background: var(--ligne-pale); }
+.picker-list button::before { content: ""; width: 14px; height: 11px; border: 2px solid var(--ligne); border-radius: 2px; flex: none; }
+.picker-foot { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 10px 12px; border-top: 1px solid var(--trait); }
+.picker-foot form { display: flex; gap: 8px; flex: 1 1 320px; }
+.picker-foot input { flex: 1; padding: 6px 10px; border: 1px solid var(--trait); border-radius: 4px; background: var(--surface); min-width: 0; }
+
+/* Récapitulatif et résultat */
+.plan { margin: 0; padding: 0; list-style: none; display: grid; }
+.plan li { position: relative; display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 0 12px; padding-bottom: 12px; }
+.plan li::before { content: ""; position: absolute; left: 10px; top: 18px; bottom: -2px; width: 2px; background: var(--ligne); opacity: 0.35; }
+.plan li:last-child { padding-bottom: 0; } .plan li:last-child::before { display: none; }
+.plan li > i { box-sizing: border-box; width: 14px; height: 14px; margin: 4px; border-radius: 50%; border: 2px solid var(--ligne); background: var(--surface); position: relative; z-index: 1; }
+.plan b { display: block; }
+.plan span { color: var(--encre-2); display: block; }
+.result { border-top: 5px solid var(--vert); }
+.facts2 { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; }
+.facts2 dt { color: var(--encre-2); } .facts2 dd { margin: 0; overflow-wrap: anywhere; }
+.todo-list2 { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.big-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+.big-actions button { padding: 10px 18px; }
+
+/* Attente */
+.busy { position: fixed; inset: 0; background: color-mix(in srgb, var(--fond) 82%, transparent); display: grid; place-items: center; padding: 24px; z-index: 10; }
+.busy-card { width: min(440px, 100%); background: var(--surface); border: 1px solid var(--trait); border-top: 5px solid var(--ligne); border-radius: 4px; padding: 24px; display: grid; gap: 14px; }
+.busy-line { height: 4px; background: var(--trait); border-radius: 2px; overflow: hidden; }
+.busy-line i { display: block; width: 35%; height: 100%; background: var(--ligne); border-radius: 2px; animation: trajet 1.4s ease-in-out infinite alternate; }
+@keyframes trajet { from { transform: translateX(-10%); } to { transform: translateX(200%); } }
+@media (prefers-reduced-motion: reduce) { .busy-line i { animation: none; width: 100%; opacity: 0.5; } }
+
+@media (max-width: 700px) {
+  .doors { grid-template-columns: minmax(0, 1fr); }
+  .project { grid-template-columns: minmax(0, 1fr); }
+  .route li { font-size: 11px; }
+  .wrap { padding: 20px 14px 56px; }
+}
+
+.more summary { cursor: pointer; color: var(--ligne); font-weight: 600; padding: 4px 0; }
+.more .todo-list2 { margin-top: 10px; color: var(--encre-2); font-size: 14px; }

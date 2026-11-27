@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>S-DAL — assistant</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/base.css">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="pairing" class="pairing" hidden>
+    <form id="pair-form" class="pair-card">
+      <h1>S-DAL</h1>
+      <p>Saisis le code à six chiffres affiché dans la fenêtre où l'assistant a été lancé.</p>
+      <label for="code">Code</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" required>
+      <button type="submit">Ouvrir l'assistant</button>
+      <p id="pair-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="app" class="assist" hidden>
+    <header class="top">
+      <button id="brand" class="brand" title="Revenir à l'accueil"><strong>S-DAL</strong><span>Spec-Driven Agentic Lifecycle</span></button>
+    </header>
+    <main id="view" class="wrap" tabindex="-1"></main>
+  </div>
+  <div id="busy" class="busy" hidden role="status" aria-live="polite"><div class="busy-card"><div class="busy-line" aria-hidden="true"><i></i></div><p id="busy-text"></p></div></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/app.js"></script>
+</body>
+</html>

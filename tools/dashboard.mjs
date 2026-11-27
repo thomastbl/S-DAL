@@ -1,54 +1,44 @@
 #!/usr/bin/env node
 // Tableau de bord local, réservé à l'humain : specs, contrôles, activité de l'agent, gouvernance, réglages.
-//   node tools/dashboard.mjs [--port 4777] [--no-open]
+//   node tools/dashboard.mjs [--port 4777] [--no-open] [--code]
+// Sans ligne de commande : double-clic sur le lanceur « Tableau-de-bord » à la racine du projet.
 //
 // Il peut approuver une spec, changer la configuration et valider des fichiers de gouvernance. Protections :
 //  - refuse de démarrer dans un shell ouvert par un agent ou sans terminal interactif ;
 //  - n'écoute que sur 127.0.0.1 ; vérifie l'en-tête Host (pas de détournement par un autre nom de domaine) ;
-//  - code d'appairage affiché uniquement dans ce terminal, puis jeton de session exigé sur chaque appel ;
+//  - appairage du navigateur : clé à usage unique glissée dans l'adresse que ce programme ouvre lui-même, ou code à
+//    six chiffres affiché uniquement dans ce terminal (« --code » ou dashboard.autoPair: false imposent le code) ;
+//    puis jeton de session exigé sur chaque appel ;
 //  - origine vérifiée sur chaque écriture ; aucun contenu de fichier n'est interprété comme du HTML (CSP stricte) ;
 //  - une approbation ou une validation porte sur ce que l'humain a vu : si le fichier a changé, elle est refusée.
 import { createServer } from 'node:http';
-import { randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { ROOT, STATE_DIR, CONFIG_FILE, ARCHIVE_DIR, loadConfig, read, exists, listSpecs, findSpec, specMeta, archivedCount, archiveClosedSpecs, roadmap } from '../checks/lib.mjs';
 import { integrityDiff, relock } from '../checks/governance.mjs';
 import { approve, approvalOf, contractHash, loadApprovals, setStatus } from '../checks/approvals.mjs';
 import { reportData, recentGuards } from './trace.mjs';
 import { diagramData } from './ctx.mjs';
 import { assertHuman } from './human-only.mjs';
+import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
 
 assertHuman('le tableau de bord');
 
 const args = process.argv.slice(2);
 const cfg0 = loadConfig();
-const PORT = Number(args[args.indexOf('--port') + 1]) || cfg0.dashboard?.port || 4777;
-const HOST = '127.0.0.1';
+const WANTED = args.includes('--port') ? Number(args[args.indexOf('--port') + 1]) || null : null;
+const BASE_PORT = WANTED || cfg0.dashboard?.port || 4777;
+let PORT = BASE_PORT;                       // fixé au démarrage : premier port libre à partir de BASE_PORT
+let HOSTS = new Set(); let ORIGINS = new Set();
 const STATIC = join(dirname(fileURLToPath(import.meta.url)), 'dashboard');
-const HOSTS = new Set([`${HOST}:${PORT}`, `localhost:${PORT}`]);
-const ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
-const TOKEN = randomBytes(32).toString('base64url');
-const CODE = String(randomInt(0, 1_000_000)).padStart(6, '0');
-const MAX_BODY = 200_000;
-let failedPairings = 0;
+const OPEN = !args.includes('--no-open');
 let lastRequest = Date.now();
 let checksRunning = false;
 
 const say = (msg) => console.log(`${new Date().toLocaleTimeString('fr-FR')}  ${msg}`);
-const same = (a, b) => { const x = Buffer.from(String(a)); const y = Buffer.from(String(b)); return x.length === y.length && timingSafeEqual(x, y); };
-
-const HEADERS = {
-  'Content-Security-Policy': "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
-  'X-Content-Type-Options': 'nosniff', 'X-Frame-Options': 'DENY', 'Referrer-Policy': 'no-referrer',
-  'Cross-Origin-Resource-Policy': 'same-origin', 'Cache-Control': 'no-store',
-};
-const send = (res, code, body, type = 'application/json; charset=utf-8') => {
-  res.writeHead(code, { ...HEADERS, 'Content-Type': type });
-  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
-};
+const pairing = createPairing({ auto: OPEN && !args.includes('--code') && cfg0.dashboard?.autoPair !== false, say, onLockout: () => process.exit(4) });
 
 /* ---------------------------------------------------------------- lecture de l'état */
 
@@ -212,15 +202,6 @@ function relockSeen(seen) {
 
 const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/guide.js': ['guide.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
 
-function body(req) {
-  return new Promise((resolve, reject) => {
-    let size = 0; const chunks = [];
-    req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { reject(new Error('trop gros')); req.destroy(); } else chunks.push(c); });
-    req.on('end', () => { try { resolve(chunks.length ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}); } catch (e) { reject(e); } });
-    req.on('error', reject);
-  });
-}
-
 const server = createServer(async (req, res) => {
   try {
     lastRequest = Date.now();
@@ -240,17 +221,10 @@ const server = createServer(async (req, res) => {
     }
 
     if (url.pathname === '/api/pair' && write) {
-      const { code } = await body(req);
-      if (!same(String(code ?? '').replace(/\D/g, ''), CODE)) {
-        failedPairings += 1;
-        say(`code d'appairage refusé (${failedPairings}/5)`);
-        if (failedPairings >= 5) { say('5 codes refusés : arrêt du tableau de bord par sécurité.'); send(res, 403, { error: 'Trop d\'essais. Le tableau de bord s\'arrête.' }); return setTimeout(() => process.exit(4), 100); }
-        return send(res, 403, { error: 'Code incorrect. Il est affiché dans le terminal où tu as lancé le tableau de bord.' });
-      }
-      say('navigateur appairé');
-      return send(res, 200, { token: TOKEN });
+      const r = pairing.pair(await body(req));
+      return send(res, r.ok ? 200 : r.status, r.ok ? { token: r.token } : { error: r.error, used: r.used });
     }
-    if (!same(req.headers['x-dashboard-token'] ?? '', TOKEN)) return send(res, 401, { error: 'Session non appairée.' });
+    if (!pairing.valid(req.headers['x-dashboard-token'])) return send(res, 401, { error: 'Session non appairée.' });
 
     if (!write) {
       if (url.pathname === '/api/state') return send(res, 200, stateView());
@@ -291,22 +265,25 @@ const server = createServer(async (req, res) => {
   }
 });
 
-server.on('error', (e) => {
-  console.error(e.code === 'EADDRINUSE' ? `Le port ${PORT} est déjà utilisé (un tableau de bord tourne déjà ?). Essayer : node tools/dashboard.mjs --port ${PORT + 1}` : e.message);
+try {
+  PORT = await listenOnFreePort(server, BASE_PORT, WANTED ? 1 : 12);
+} catch (e) {
+  console.error(e.code === 'EADDRINUSE' ? `Le port ${e.port} est déjà utilisé. Essayer : node tools/dashboard.mjs --port ${e.port + 1}` : e.message);
   process.exit(1);
-});
-server.listen(PORT, HOST, () => {
-  const address = `http://${HOST}:${PORT}`;
-  console.log([
-    '', `  Tableau de bord — ${cfg0.project?.name ?? 'projet'}`, '',
-    `  Adresse           ${address}`,
-    `  Code d'appairage  ${CODE.slice(0, 3)} ${CODE.slice(3)}     (à saisir dans la page ; il n'est affiché qu'ici)`, '',
-    '  Ctrl+C pour arrêter. Les actions faites depuis la page s\'affichent ci-dessous.', '',
-  ].join('\n'));
-  if (!args.includes('--no-open')) {
-    const cmd = process.platform === 'win32' ? ['cmd', ['/c', 'start', '', address]] : process.platform === 'darwin' ? ['open', [address]] : ['xdg-open', [address]];
-    try { spawn(cmd[0], cmd[1], { stdio: 'ignore', detached: true }).on('error', () => {}).unref(); } catch { /* ouverture manuelle */ }
-  }
-});
+}
+HOSTS = new Set([`${HOST}:${PORT}`, `localhost:${PORT}`]);
+ORIGINS = new Set([...HOSTS].map((h) => `http://${h}`));
+const address = `http://${HOST}:${PORT}`;
+const codeLine = `${pairing.code.slice(0, 3)} ${pairing.code.slice(3)}`;
+console.log([
+  '', `  Tableau de bord — ${cfg0.project?.name ?? 'projet'}`, '',
+  `  Adresse           ${address}`,
+  pairing.fragment()
+    ? `  La page s'ouvre toute seule dans ton navigateur. Si elle demande un code : ${codeLine}`
+    : `  Code d'appairage  ${codeLine}     (à saisir dans la page ; il n'est affiché qu'ici)`, '',
+  '  Garde cette fenêtre ouverte : la fermer arrête le tableau de bord (ou Ctrl+C).',
+  '  Les actions faites depuis la page s\'affichent ci-dessous.', '',
+].join('\n'));
+if (OPEN) openBrowser(`${address}/${pairing.fragment()}`);
 const idle = (cfg0.dashboard?.idleMinutes ?? 60) * 60_000;
 setInterval(() => { if (Date.now() - lastRequest > idle) { say('inactif : arrêt du tableau de bord.'); process.exit(0); } }, 30_000).unref();

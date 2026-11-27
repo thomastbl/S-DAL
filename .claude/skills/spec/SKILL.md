@@ -24,6 +24,6 @@ Besoin : $ARGUMENTS
    aucun code pendant cette phase. Si le besoin vient de la feuille de route : `node tools/specs.mjs link F3 SPEC-NNNN`.
 5. Présente à l'humain, sans jargon : ce que l'utilisateur pourra faire après ; ce qui est exclu ; le nombre de
    tâches ; les critères à vérifier à la main ; les actions à risque ; les questions ouvertes du planner.
-6. Termine par : « Pour l'approuver, ouvre le tableau de bord (`node tools/dashboard.mjs` dans un terminal à toi) ou
+6. Termine par : « Pour l'approuver, ouvre le tableau de bord (double-clic sur `Tableau-de-bord` dans le dossier du projet) ou
    lance `node tools/approve.mjs SPEC-NNNN`, puis `/implement SPEC-NNNN`. » Tu n'approuves jamais une spec toi-même :
    ces commandes te sont refusées, et un changement de statut fait autrement est détecté.

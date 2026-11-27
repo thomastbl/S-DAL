@@ -26,6 +26,7 @@
       "Bash(node scripts/adopt.mjs*)",
       "Bash(node tools/dashboard.mjs*)",
       "Bash(node tools/approve.mjs*)",
+      "Bash(node tools/assistant.mjs*)",
       "WebFetch(domain:localhost)",
       "WebFetch(domain:127.0.0.1)"
     ],

@@ -37,7 +37,7 @@ export function settingsFor(cfg) {
         'Read(./.env)', 'Read(./.env.*)', 'Read(./**/*.pem)', 'Read(./**/*.key)', 'Read(./secrets/**)',
         'Bash(sudo *)', 'Bash(git push --force *)', 'Bash(git push -f *)',
         'Bash(node checks/run.mjs --relock*)', 'Bash(node scripts/init.mjs*)', 'Bash(node scripts/configure.mjs*)', 'Bash(node scripts/adopt.mjs*)',
-        'Bash(node tools/dashboard.mjs*)', 'Bash(node tools/approve.mjs*)', 'WebFetch(domain:localhost)', 'WebFetch(domain:127.0.0.1)',
+        'Bash(node tools/dashboard.mjs*)', 'Bash(node tools/approve.mjs*)', 'Bash(node tools/assistant.mjs*)', 'WebFetch(domain:localhost)', 'WebFetch(domain:127.0.0.1)',
       ],
       ask: ['Bash(git push *)', 'Bash(npm publish *)', 'Bash(gh pr merge *)'],
     },

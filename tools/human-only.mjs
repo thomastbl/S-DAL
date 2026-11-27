@@ -13,6 +13,6 @@ export function assertHuman(what, { tty = true } = {}) {
   if (tty && !(process.stdin.isTTY && process.stdout.isTTY)) reasons.push('ce n\'est pas un terminal interactif');
   if (!reasons.length) return;
   process.stderr.write(`Refusé (${what}) : action réservée à l'humain — ${reasons.join(' ; ')}.\n`
-    + 'Ouvre toi-même une fenêtre de terminal (invite de commandes, PowerShell, Terminal) dans le dossier du projet et relance la commande.\n');
+    + 'Lance-la toi-même : double-clique sur le lanceur (« Tableau-de-bord » dans le projet, « S-DAL » dans le dossier S-DAL), ou ouvre une fenêtre de terminal dans le dossier et relance la commande.\n');
   process.exit(3);
 }

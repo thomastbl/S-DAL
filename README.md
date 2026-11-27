@@ -16,7 +16,28 @@ autonomes, rapides et à vue courte. La correspondance mesure par mesure est dan
 ## Démarrage
 
 Prérequis : [Claude Code](https://code.claude.com), Node.js ≥ 20 (hooks, contrôles et outils sont en Node, sans
-dépendance), git. Sous Windows : Git Bash.
+dépendance), git.
+
+### Sans ligne de commande : l'assistant
+
+Double-clique sur **`S-DAL`** dans ce dossier (`S-DAL.cmd` sous Windows, `S-DAL.command` sous macOS, `S-DAL.sh` sous
+Linux). Une page s'ouvre dans ton navigateur et te guide, étape par étape :
+
+- **Créer un nouveau projet** : type de projet, nom, emplacement, vérification, création. Le dossier S-DAL n'est pas
+  modifié : le projet est créé ailleurs, à partir d'une copie.
+- **Équiper un projet existant** : tu choisis le dossier, le type est reconnu d'après ses fichiers, une copie de
+  sécurité est faite avant toute modification, et l'installation s'annule d'un clic.
+- **Tes projets** : la liste des projets créés ou équipés, avec pour chacun un bouton *Tableau de bord*, *Claude Code*
+  et *Dossier*.
+
+Dans chaque projet, le fichier **`Tableau-de-bord`** (même principe : `.cmd`, `.command`, `.sh`) ouvre son tableau de
+bord d'un double-clic.
+
+L'assistant est réservé à l'humain, comme le tableau de bord : il refuse de démarrer dans un terminal ouvert par un
+agent, et l'agent ne peut ni le lancer ni lui parler. Il garde la liste de tes projets dans ton dossier personnel
+(`.s-dal/projects.json`), hors de tout projet.
+
+### En ligne de commande
 
 1. **Créer le dépôt** : pousse ce dossier sur GitHub, puis *Settings → General → Template repository*. Pour chaque
    projet : *Use this template*, puis clone.
@@ -50,7 +71,8 @@ pour tous les types, y compris `generic`, sans outil externe.
 ## Sur un projet existant
 
 Le template s'installe aussi sur un projet déjà commencé, sans copier d'exemple de code et sans rien détruire.
-Depuis le dossier du template (vierge), pas depuis le projet :
+Le plus simple : l'assistant (double-clic sur `S-DAL`, puis « Équiper un projet existant »). En ligne de commande,
+depuis le dossier du template (vierge), pas depuis le projet :
 
 ```bash
 node scripts/adopt.mjs /chemin/vers/mon-projet game-godot --name mon-jeu
@@ -102,12 +124,12 @@ teste pas — et `docs/CARTE.md`, la carte du projet.
 
 ## Tableau de bord
 
-```bash
-node tools/dashboard.mjs
-```
+Double-clique sur **`Tableau-de-bord`** dans le dossier du projet, ou clique sur *Tableau de bord* dans l'assistant.
+Une fenêtre noire s'ouvre (garde-la ouverte : la fermer arrête le tableau de bord), puis la page s'ouvre toute seule
+dans ton navigateur, déjà connectée. En ligne de commande : `node tools/dashboard.mjs`, dans un terminal à toi.
 
-À lancer toi-même, dans une fenêtre de terminal à toi (invite de commandes, PowerShell, Terminal), depuis le dossier
-du projet. La page s'ouvre dans ton navigateur et te demande le **code à six chiffres affiché dans le terminal**.
+Si la page demande un code, c'est le **code à six chiffres affiché dans la fenêtre noire**. Deux tableaux de bord
+peuvent tourner en même temps : chacun prend le premier port libre.
 
 | Onglet | Ce que tu y fais |
 |---|---|
@@ -132,8 +154,11 @@ donc **réservé à l'humain**, et l'agent ne doit pas pouvoir s'en servir. Les 
 
 - **Il refuse de démarrer** dans un terminal ouvert par un agent, ou sans terminal interactif.
 - **L'agent ne peut pas le lancer ni lui parler** : les hooks et les permissions refusent `node tools/dashboard.mjs`,
-  `node tools/approve.mjs` et toute commande visant son adresse locale.
-- **Code d'appairage** : affiché seulement dans ton terminal, jamais écrit sur disque. Cinq codes faux et il s'arrête.
+  `node tools/approve.mjs`, les lanceurs `Tableau-de-bord` et `S-DAL`, et toute commande visant son adresse locale.
+- **Appairage** : au lancement, la page reçoit une clé à usage unique, valable deux minutes, jamais écrite sur disque ;
+  si elle sert une deuxième fois, la fenêtre noire affiche une alerte. À défaut, la page demande le code à six
+  chiffres, affiché seulement dans cette fenêtre. Cinq essais faux et il s'arrête. Pour exiger le code à chaque
+  fois : `dashboard.autoPair: false` dans `project.config.json`, ou `node tools/dashboard.mjs --code`.
 - **Il n'écoute que ta machine** (`127.0.0.1`), vérifie le nom d'hôte et l'origine de chaque écriture, et exige le
   jeton de session sur chaque appel : une page web ouverte dans un autre onglet ne peut rien lui faire faire.
 - **Rien de ce que l'agent écrit n'est exécuté** : le texte des specs, des traces et des diffs est affiché comme du
@@ -236,6 +261,7 @@ node checks/run.mjs --relock           # toi uniquement : valider des fichiers d
 node scripts/configure.mjs             # toi uniquement : appliquer project.config.json (--check pour prévisualiser)
 node scripts/adopt.mjs <projet> <type> # toi uniquement, depuis le template : équiper un projet existant (--revert)
 node tools/dashboard.mjs               # toi uniquement : tableau de bord (approuver, voir, régler)
+node tools/assistant.mjs               # toi uniquement, depuis le dossier S-DAL : créer ou équiper un projet (double-clic sur S-DAL)
 node tools/approve.mjs SPEC-0001       # toi uniquement : approuver une spec depuis le terminal
 node tools/ctx.mjs map                 # carte du dépôt classée   | symbol <Nom> | kb <mots> | diagram --write
 node tools/trace.mjs report SPEC-0001  # graphe d'exécution d'une spec | tail

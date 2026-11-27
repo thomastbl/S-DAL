@@ -186,13 +186,20 @@
     "presets/",
     ".claude/",
     ".github/",
-    ".githooks/"
+    ".githooks/",
+    "S-DAL.cmd",
+    "S-DAL.command",
+    "S-DAL.sh",
+    "Tableau-de-bord.cmd",
+    "Tableau-de-bord.command",
+    "Tableau-de-bord.sh"
   ],
   "specs": {
     "keepClosed": 20
   },
   "dashboard": {
     "port": 4777,
-    "idleMinutes": 60
+    "idleMinutes": 60,
+    "autoPair": true
   }
 }

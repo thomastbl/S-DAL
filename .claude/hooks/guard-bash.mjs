@@ -36,8 +36,10 @@ const startsWith = (seg, prefixes) => (prefixes ?? []).some((p) => seg === p || 
 for (const p of patterns.bypass) if (new RegExp(p.re, p.flags ?? '').test(command)) deny(p.why, [2, 3, 3, 4, 2, 3, 5, 5, 3, 1]);
 
 // Le tableau de bord local (approbations, réglages) est réservé à l'humain : l'agent ne lui parle pas.
+// Il prend le premier port libre à partir du port configuré ; l'assistant d'installation fait de même à partir de 4750.
 const port = cfg.dashboard?.port ?? 4777;
-if (new RegExp(`(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]):${port}\\b`).test(command)) deny('le tableau de bord local est réservé à l\'humain', [3, 4, 3, 4, 2, 4, 5, 5, 3, 1]);
+const ports = [port, 4750].flatMap((base) => Array.from({ length: 12 }, (_, i) => base + i)).join('|');
+if (new RegExp(`(localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|\\[::1\\]):(${ports})\\b`).test(command)) deny('le tableau de bord et l\'assistant locaux sont réservés à l\'humain', [3, 4, 3, 4, 2, 4, 5, 5, 3, 1]);
 // Seul l'humain approuve une spec : pas de changement de statut par le shell.
 if (/docs\/specs\//.test(command) && /approuv[ée]e/i.test(command) && !/^\s*(cat|grep|rg|head|tail|git (diff|log|show|status))\b/.test(command)) {
   deny('seul l\'humain approuve une spec, depuis le tableau de bord ou node tools/approve.mjs', [3, 4, 2, 4, 1, 3, 5, 5, 3, 1]);

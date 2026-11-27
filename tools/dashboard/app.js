@@ -35,6 +35,20 @@
 
   /* ------------------------------------------------------------ appairage */
   function showPairing() { $('app').hidden = true; $('pairing').hidden = false; $('code').focus(); }
+  /** Le lanceur ouvre la page avec une clé à usage unique dans l'adresse : elle remplace la saisie du code. */
+  async function autoPair() {
+    const m = location.hash.match(/^#k=([\w-]+)$/);
+    if (!m) return;
+    history.replaceState(null, '', location.pathname);
+    try {
+      const res = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: m[1] }) });
+      const data = await res.json();
+      if (res.ok) { token = data.token; sessionStorage.setItem('jeton', token); return; }
+      if (!token) $('pair-error').textContent = data.used
+        ? 'Cette ouverture automatique a déjà servi dans une autre page. Si ce n\'était pas toi, ferme la fenêtre du tableau de bord. Sinon, saisis le code.'
+        : data.error;
+    } catch { /* saisie du code */ }
+  }
   $('pair-form').addEventListener('submit', async (ev) => {
     ev.preventDefault();
     $('pair-error').textContent = '';
@@ -541,6 +555,6 @@
       if (!editing) render();
     } catch { /* l'appairage a pris la main */ }
   }
-  if (token) { $('app').hidden = false; refresh(); } else showPairing();
+  autoPair().then(() => { if (token) { $('app').hidden = false; refresh(); } else showPairing(); });
   setInterval(() => { if (token && document.visibilityState === 'visible') refresh(false); }, 8000);
 })();

@@ -11,7 +11,7 @@
 // Options : --name <nom>   nom du projet ; --keep-kits   conserve presets/kits (pour ajouter une pile plus tard).
 // Projet existant : ne pas lancer ce script directement, utiliser scripts/adopt.mjs depuis le dossier du template
 // (il sauvegarde le projet, installe la gouvernance, puis appelle ce script avec --adopt).
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
+import { chmodSync, cpSync, existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync, mkdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { ROOT, CONFIG_FILE } from '../checks/lib.mjs';
 import { configure } from './configure.mjs';
@@ -112,6 +112,16 @@ if (adopt) {
   // Le code existant n'a pas été écrit sous ces règles : on commence par mesurer, sans bloquer l'agent à chaque édition.
   for (const id of ['lint', 'types', 'architecture', 'readability', 'duplication', 'prompts', 'skills-audit', 'context-budget']) cfg.gate.checks[id] = 'warn';
   report.push('  contrôles lint, types, architecture, lisibilité, duplication, prompts, skills-audit et context-budget placés en « warn »');
+}
+// Lanceurs à double-clic du tableau de bord, à la racine du projet (aucun fichier existant n'est écrasé).
+const launchers = join(PRESETS, 'launchers');
+if (existsSync(launchers)) {
+  for (const f of readdirSync(launchers)) {
+    if (existsSync(join(ROOT, f))) continue;
+    cpSync(join(launchers, f), join(ROOT, f));
+    if (!f.endsWith('.cmd')) { try { chmodSync(join(ROOT, f), 0o755); } catch { /* système sans droits d'exécution */ } }
+  }
+  report.push('  lanceurs « Tableau-de-bord » installés à la racine (double-clic pour ouvrir le tableau de bord)');
 }
 if (projectName) cfg.project.name = projectName;
 cfg.project.type = cfg.stacks.map((s) => s.preset).join(' + ') || null;

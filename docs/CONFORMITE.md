@@ -134,5 +134,6 @@ Statuts : **Appliqué** = mis en œuvre tel que décrit · **Adapté** = même b
 - Un critère de risque noté 5 suffit à demander l'accord humain (`risk.anyCriterionAt`). Mettre `null` pour s'en tenir à la note globale.
 - Le verdict du reviewer est écrit par un hook, pas par l'agent qui code.
 - Approbation vérifiable : registre `docs/quality/approvals.json` avec l'empreinte du contrat approuvé ; une spec dont le contrat change après coup doit être réapprouvée.
-- Tableau de bord local réservé à l'humain (`tools/dashboard.mjs`) : code d'appairage, jeton de session, refus dans un shell d'agent, contenu jamais interprété comme du HTML.
+- Tableau de bord local réservé à l'humain (`tools/dashboard.mjs`) : clé d'ouverture à usage unique ou code d'appairage, jeton de session, refus dans un shell d'agent, contenu jamais interprété comme du HTML.
+- Assistant d'installation réservé à l'humain (`tools/assistant.mjs`) : mêmes protections ; il crée un projet ou en équipe un existant sans ligne de commande, et ne modifie jamais le dossier du template.
 - Contrôle `config` : les fichiers dérivés de la configuration ne peuvent pas diverger d'elle.

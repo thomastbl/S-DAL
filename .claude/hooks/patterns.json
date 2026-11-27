@@ -26,8 +26,8 @@
       "why": "élévation de privilèges"
     },
     {
-      "re": "\\b(node|nodejs|bun|deno)\\b[^|;&\\n]*tools/(dashboard|approve)\\.mjs",
-      "why": "le tableau de bord et l'approbation des specs sont réservés à l'humain"
+      "re": "\\b(node|nodejs|bun|deno)\\b[^|;&\\n]*tools/(dashboard|approve|assistant)\\.mjs|(Tableau-de-bord|S-DAL)\\.(cmd|command|sh)\\b",
+      "why": "le tableau de bord, l'assistant, leurs lanceurs et l'approbation des specs sont réservés à l'humain"
     },
     {
       "re": "docs/quality/approvals\\.json",

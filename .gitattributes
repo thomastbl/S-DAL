@@ -1,1 +1,5 @@
+# Les scripts shell gardent des fins de ligne Unix sur tous les systèmes ; les lanceurs Windows, des fins de ligne Windows.
 .githooks/* text eol=lf
+*.sh text eol=lf
+*.command text eol=lf
+*.cmd text eol=crlf
