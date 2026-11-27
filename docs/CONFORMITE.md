@@ -133,7 +133,9 @@ Statuts : **Appliqué** = mis en œuvre tel que décrit · **Adapté** = même b
 ## Ajouts (absents du document)
 - Un critère de risque noté 5 suffit à demander l'accord humain (`risk.anyCriterionAt`). Mettre `null` pour s'en tenir à la note globale.
 - Le verdict du reviewer est écrit par un hook, pas par l'agent qui code.
-- Approbation vérifiable : registre `docs/quality/approvals.json` avec l'empreinte du contrat approuvé ; une spec dont le contrat change après coup doit être réapprouvée.
+- Approbation vérifiable : registre `docs/quality/approvals/` (un fichier par spec) avec l'empreinte du contrat approuvé ; une spec dont le contrat change après coup doit être réapprouvée.
 - Tableau de bord local réservé à l'humain (`tools/dashboard.mjs`) : clé d'ouverture à usage unique ou code d'appairage, jeton de session, refus dans un shell d'agent, contenu jamais interprété comme du HTML.
 - Assistant d'installation réservé à l'humain (`tools/assistant.mjs`) : mêmes protections ; il crée un projet ou en équipe un existant sans ligne de commande, et ne modifie jamais le dossier du template.
+- Plugin Claude Code (`plugin/s-dal/`) pour les sessions qui ne lisent pas les réglages du dépôt (fils cloud de Projects) : il lance les garde-fous du projet, refuse l'action si l'un d'eux manque, et l'approbation reste faite par l'humain sur son ordinateur (panneau « Branches en attente » du tableau de bord).
+- Approbations enregistrées une par fichier (`docs/quality/approvals/`) et specs numérotées par l'heure en travail parallèle : deux branches approuvées se fusionnent sans conflit.
 - Contrôle `config` : les fichiers dérivés de la configuration ne peuvent pas diverger d'elle.

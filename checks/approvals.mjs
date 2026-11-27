@@ -2,13 +2,15 @@
 // bord ou la commande tools/approve.mjs : l'approbation est enregistrée, avec l'empreinte du contrat approuvé, dans un
 // registre que l'agent ne peut pas modifier. Changer le statut à la main, ou réécrire le contrat après coup, se voit.
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT, read, exists, frontmatter, listSpecs, findSpec } from './lib.mjs';
+import { ROOT, read, frontmatter, listSpecs, findSpec, APPROVALS_DIR } from './lib.mjs';
 
+/** Ancien registre unique : encore lu, plus jamais écrit. */
 export const REGISTRY = 'docs/quality/approvals.json';
-const LOCK = 'checks/integrity.lock';
+/** Une approbation par fichier (SPEC-NNNN.json) : deux branches qui approuvent chacune une spec ne se gênent pas. */
+export const REGISTRY_DIR = APPROVALS_DIR;
 export const APPROVED_STATES = ['approuvée', 'en cours', 'en revue', 'terminée'];
 
 /**
@@ -24,7 +26,18 @@ export function contractHash(text) {
 }
 
 export function loadApprovals() {
-  try { return JSON.parse(read(REGISTRY)); } catch { return {}; }
+  let all = {};
+  try { all = JSON.parse(read(REGISTRY)) ?? {}; } catch { all = {}; }
+  let files = [];
+  try { files = readdirSync(join(ROOT, REGISTRY_DIR)).filter((f) => /^SPEC-\d{4,}\.json$/.test(f)); } catch { files = []; }
+  for (const f of files) {
+    const id = f.replace(/\.json$/, '');
+    try {
+      const history = JSON.parse(read(`${REGISTRY_DIR}/${f}`));
+      if (Array.isArray(history)) all[id] = [...(all[id] ?? []), ...history].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+    } catch { /* fichier illisible : la spec est alors « sans approbation » et le contrôle le signale */ }
+  }
+  return all;
 }
 
 /** État d'approbation d'une spec : 'aucune' | 'valide' | 'modifiée', avec la dernière approbation. */
@@ -33,14 +46,6 @@ export function approvalOf(spec, approvals = loadApprovals()) {
   const last = history[history.length - 1] ?? null;
   if (!last) return { state: 'aucune', last: null };
   return { state: last.hash === contractHash(read(spec.path)) ? 'valide' : 'modifiée', last };
-}
-
-/** Met à jour l'empreinte d'un seul fichier protégé, sans valider les autres changements en attente. */
-function relockFile(path) {
-  if (!exists(LOCK)) return;
-  const lock = JSON.parse(read(LOCK));
-  lock[path] = createHash('sha256').update(read(path).replace(/\r\n/g, '\n')).digest('hex');
-  writeFileSync(join(ROOT, LOCK), `${JSON.stringify(Object.fromEntries(Object.entries(lock).sort()), null, 2)}\n`);
 }
 
 /**
@@ -56,10 +61,13 @@ export function approve(specId, seenHash, via) {
   if (seenHash && seenHash !== hash) return { ok: false, error: 'La spec a changé depuis que tu l\'as lue. Relis-la avant de l\'approuver.' };
   if (spec.statut === 'abandonnée') return { ok: false, error: 'Cette spec est abandonnée.' };
   const who = spawnSync('git', ['config', 'user.name'], { cwd: ROOT, encoding: 'utf8' }).stdout?.trim() || 'humain';
-  const approvals = loadApprovals();
-  approvals[specId] = [...(approvals[specId] ?? []), { hash, date: new Date().toISOString(), par: who, via, statut: spec.statut }];
-  writeFileSync(join(ROOT, REGISTRY), `${JSON.stringify(approvals, null, 2)}\n`);
-  relockFile(REGISTRY);
+  const file = `${REGISTRY_DIR}/${specId}.json`;
+  let history = [];
+  try { history = JSON.parse(read(file)); } catch { history = []; }
+  if (!Array.isArray(history)) history = [];
+  history.push({ hash, date: new Date().toISOString(), par: who, via, statut: spec.statut });
+  mkdirSync(join(ROOT, REGISTRY_DIR), { recursive: true });
+  writeFileSync(join(ROOT, file), `${JSON.stringify(history, null, 2)}\n`);
   if (spec.statut === 'brouillon') writeFileSync(join(ROOT, spec.path), text.replace(/^statut:.*$/m, 'statut: approuvée'));
   return { ok: true, statut: spec.statut === 'brouillon' ? 'approuvée' : spec.statut, hash };
 }

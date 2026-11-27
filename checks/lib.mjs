@@ -140,7 +140,12 @@ export function isProtected(relPath, cfg = loadConfig()) {
     return p === entry;
   });
 }
-export const protectedFiles = (cfg = loadConfig()) => listFiles('.').filter((f) => isProtected(f, cfg) && f !== 'checks/integrity.lock');
+/**
+ * Fichiers suivis par integrity.lock. Les approbations (une par spec) sont protégées en écriture comme le reste, mais
+ * restent hors du verrou : deux branches qui approuvent chacune une spec ne doivent pas modifier le même fichier.
+ */
+export const APPROVALS_DIR = 'docs/quality/approvals';
+export const protectedFiles = (cfg = loadConfig()) => listFiles('.').filter((f) => isProtected(f, cfg) && f !== 'checks/integrity.lock' && !f.startsWith(`${APPROVALS_DIR}/`));
 
 /** En-tête YAML simple (clé: valeur) d'un fichier markdown. */
 export function frontmatter(text) {
@@ -188,9 +193,29 @@ export function findSpec(id) {
   return listSpecs().find((s) => s.id === id) ?? null;
 }
 
-/** Prochain identifiant libre, archives comprises : SPEC-0001 … SPEC-9999, SPEC-10000, … */
-export function nextSpecId() {
-  const max = Math.max(0, ...[SPEC_DIR, ARCHIVE_DIR].flatMap(specFiles).map(specNumber));
+/** Au-delà de cette valeur, un numéro de spec est un horodatage (AAMMJJHHMMSS), pas un rang dans la suite. */
+const SEQUENCE_LIMIT = 100_000_000;
+/** Vrai si les identifiants doivent venir de l'heure : plusieurs sessions créent des specs en même temps. */
+export function stampedSpecIds(cfg = loadConfig(), env = process.env) {
+  const mode = cfg.specs?.numbering ?? 'auto';
+  return mode === 'horodatage' || (mode === 'auto' && env.CLAUDE_CODE_REMOTE === 'true');
+}
+/**
+ * Prochain identifiant libre, archives comprises.
+ * - En suite (travail local) : SPEC-0001 … SPEC-9999, SPEC-10000, …
+ * - En horodatage (fils cloud en parallèle, ou specs.numbering = "horodatage") : SPEC-AAMMJJHHMMSS, en temps
+ *   universel. Deux fils qui créent une spec au même moment, chacun sur sa branche, ne tirent pas le même numéro,
+ *   et l'ordre numérique reste l'ordre de création.
+ */
+export function nextSpecId({ cfg = loadConfig(), env = process.env, now = new Date() } = {}) {
+  const numbers = [SPEC_DIR, ARCHIVE_DIR].flatMap(specFiles).map(specNumber);
+  if (stampedSpecIds(cfg, env)) {
+    const two = (n) => String(n).padStart(2, '0');
+    let n = Number(`${two(now.getUTCFullYear() % 100)}${two(now.getUTCMonth() + 1)}${two(now.getUTCDate())}${two(now.getUTCHours())}${two(now.getUTCMinutes())}${two(now.getUTCSeconds())}`);
+    while (numbers.includes(n)) n += 1;
+    return `SPEC-${n}`;
+  }
+  const max = Math.max(0, ...numbers.filter((n) => n < SEQUENCE_LIMIT));
   return `SPEC-${String(max + 1).padStart(4, '0')}`;
 }
 

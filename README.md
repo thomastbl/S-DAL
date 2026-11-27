@@ -122,6 +122,25 @@ Tu n'as pas besoin de lire le code. Ce que tu relis : la spec (deux pages, en la
 humain** de la PR, la note du reviewer, les critères marqués `(manuel)` — utiles pour un jeu, où le ressenti ne se
 teste pas — et `docs/CARTE.md`, la carte du projet.
 
+## Dans le cloud : les fils de Projects
+
+Un fil cloud de Projects ne lit pas les réglages du dépôt : ni les commandes, ni les sous-agents, ni les garde-fous.
+Le **plugin S-DAL** (`plugin/s-dal/`, voir son `README.md`) les y apporte : il retrouve le projet dans le fil et lance
+ses propres garde-fous. Ce dépôt sert aussi de catalogue de plugins (`.claude-plugin/marketplace.json`).
+
+- **Installer** : sur claude.ai, *Customize > Plugins > Add > Upload plugin* avec `s-dal-plugin.zip`, puis activer
+  `s-dal` dans *Project settings > Plugins* du projet.
+- **Commandes** : `/s-dal:spec`, `/s-dal:implement`, `/s-dal:review`… Les sous-agents s'appellent `s-dal:planner`,
+  `s-dal:tester`, `s-dal:reviewer`.
+- **Approuver** : toujours sur ton ordinateur. Dans le tableau de bord, le panneau **Branches en attente** liste les
+  branches qui portent une spec ; *Ouvrir cette branche*, approuver, *Envoyer l'approbation*.
+- **En parallèle** : dans un fil cloud, les specs sont numérotées par l'heure (`SPEC-AAMMJJHHMMSS`), et chaque
+  approbation est un fichier à part (`docs/quality/approvals/SPEC-….json`) : deux branches se fusionnent sans conflit.
+  `specs.numbering` vaut `auto` (par l'heure dans le cloud, en suite ailleurs), `suite` ou `horodatage`.
+
+Après une modification d'une commande ou d'un sous-agent du template : `node scripts/build-plugin.mjs` régénère ceux
+du plugin. Les projets créés avec S-DAL ne contiennent ni le plugin ni ce script.
+
 ## Tableau de bord
 
 Double-clique sur **`Tableau-de-bord`** dans le dossier du projet, ou clique sur *Tableau de bord* dans l'assistant.
@@ -165,7 +184,7 @@ donc **réservé à l'humain**, et l'agent ne doit pas pouvoir s'en servir. Les 
   texte, jamais comme du HTML, et la page interdit tout script qui ne vient pas d'elle.
 - **Tu approuves ce que tu as lu** : si une spec ou un fichier a changé entre ta lecture et ton clic, l'action est
   refusée. Pour valider des fichiers de gouvernance, il faut avoir ouvert le diff de chacun.
-- **Approbation enregistrée** : chaque approbation est inscrite dans `docs/quality/approvals.json`, avec l'empreinte
+- **Approbation enregistrée** : chaque approbation est inscrite dans `docs/quality/approvals/` (un fichier par spec), avec l'empreinte
   du contrat approuvé (sections 1 à 5 de la spec). Le contrôle `spec-approval` refuse une spec dont le statut a été
   changé autrement, ou dont le contrat a été réécrit après coup.
 

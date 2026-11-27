@@ -191,7 +191,7 @@ function adopt() {
     mkdirSync(dirname(to), { recursive: true }); cpSync(from, to); installed.push(relPath);
   };
   const skip = (rel) => rel === '.claude/state' || rel === '.claude/settings.local.json' || rel === 'checks/integrity.lock'
-    || rel === 'presets/kits' || rel === 'scripts/adopt.mjs' || rel === 'docs/CARTE.md' || rel.startsWith('docs/adoption');
+    || rel === 'presets/kits' || rel === 'scripts/adopt.mjs' || rel === 'scripts/build-plugin.mjs' || rel === 'docs/CARTE.md' || rel.startsWith('docs/adoption');
   for (const entry of GOVERNANCE) {
     const from = join(TEMPLATE, entry);
     if (!existsSync(from)) continue;

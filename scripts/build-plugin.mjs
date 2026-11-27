@@ -1,0 +1,72 @@
+#!/usr/bin/env node
+// Régénère les commandes et les sous-agents du plugin S-DAL (plugin/s-dal/) à partir de ceux du template (.claude/).
+// Les garde-fous ne sont pas copiés : le plugin lance ceux du projet (plugin/s-dal/hooks/dispatch.mjs).
+//   node scripts/build-plugin.mjs           écrit plugin/s-dal/skills et plugin/s-dal/agents
+//   node scripts/build-plugin.mjs --check   vérifie qu'ils sont à jour (code de sortie 1 sinon)
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const OUT = join(ROOT, 'plugin', 's-dal');
+const NAME = 's-dal';
+const COMMANDS = ['vision', 'spec', 'implement', 'review', 'flush', 'adr'];
+const AGENTS = ['planner', 'tester', 'reviewer'];
+
+const WHERE = [
+  '> **Où travailler.** Cette commande agit sur un projet S-DAL : le dossier qui contient `project.config.json`.',
+  '> Place-toi à sa racine avant de lancer une commande `node …`. Si la session contient plusieurs projets S-DAL,',
+  '> demande à l\'humain lequel est visé.',
+  '>',
+  '> **Approbation.** Tu n\'approuves jamais une spec. Dans une session cloud, pousse la branche, puis demande à',
+  '> l\'humain de l\'approuver sur son ordinateur : tableau de bord du projet, panneau « Branches en attente ».',
+].join('\n');
+
+/** /spec → /s-dal:spec, sans toucher aux chemins (docs/specs, .claude/skills/spec). */
+const prefixCommands = (text) => text.replace(new RegExp(`(?<![\\w/:.-])/(${COMMANDS.join('|')})\\b(?![/.-])`, 'g'), `/${NAME}:$1`);
+/** « sous-agent planner » → « sous-agent s-dal:planner ». */
+const prefixAgents = (text) => text.replace(new RegExp(`(sous-agent(?:s)?\\s+\\*{0,2})(${AGENTS.join('|')})\\b`, 'g'), `$1${NAME}:$2`);
+
+function skill(name) {
+  let text = readFileSync(join(ROOT, '.claude', 'skills', name, 'SKILL.md'), 'utf8').replace(/\r\n/g, '\n');
+  const end = text.indexOf('\n---', 3);
+  let head = text.slice(0, end);
+  const body = text.slice(end + 4);
+  // Dans un fil cloud, la demande arrive souvent en clair (« lance la spec de F3 ») : Claude doit pouvoir appeler la
+  // commande quand on la lui demande. La description le borne, et les garde-fous refusent tout code sans spec approuvée.
+  head = head.replace(/^disable-model-invocation:.*\n?/m, '')
+    .replace(/^description:\s*(.*)$/m, (m, d) => `description: ${d.replace(/\s+$/, '')} À n'utiliser que si l'humain ou la tâche reçue le demande explicitement.`);
+  return `${head.trimEnd()}\n---\n\n${WHERE}\n${prefixAgents(prefixCommands(body))}`;
+}
+
+function agent(name) {
+  const text = readFileSync(join(ROOT, '.claude', 'agents', `${name}.md`), 'utf8').replace(/\r\n/g, '\n');
+  const end = text.indexOf('\n---', 3);
+  let head = text.slice(0, end);
+  const body = text.slice(end + 4);
+  // Un sous-agent de plugin ne peut pas déclarer ses propres garde-fous : celui du tester est lancé par l'aiguilleur.
+  head = head.replace(/^hooks:\n(?:[ \t]+.*\n?)+/m, '');
+  // Le serveur d'outils « contexte » du dépôt n'est pas chargé par un plugin : mêmes fonctions via node tools/ctx.mjs.
+  head = head.replace(/^tools:\s*(.*)$/m, (m, list) => `tools: ${list.split(',').map((t) => t.trim()).filter((t) => t && !t.startsWith('mcp__')).join(', ')}`);
+  // Le modèle se règle dans le plugin, pas dans project.config.json : le reviewer garde un modèle fixé, les autres suivent la session.
+  head = head.replace(/^model:.*$/m, `model: ${name === 'reviewer' ? 'opus' : 'inherit'}`);
+  const note = '> Les outils `mcp__contexte__*` ne sont pas disponibles ici : utilise `node tools/ctx.mjs map`, `symbol <Nom>` et `kb <mots>`\n> depuis la racine du projet (le dossier qui contient `project.config.json`).\n';
+  return `${head.trimEnd()}\n---\n\n${note}${prefixAgents(prefixCommands(body))}`;
+}
+
+const files = {};
+for (const name of COMMANDS) files[`skills/${name}/SKILL.md`] = skill(name);
+for (const name of AGENTS) files[`agents/${name}.md`] = agent(name);
+
+if (process.argv.includes('--check')) {
+  const stale = Object.entries(files).filter(([p, content]) => !existsSync(join(OUT, p)) || readFileSync(join(OUT, p), 'utf8').replace(/\r\n/g, '\n') !== content).map(([p]) => p);
+  if (stale.length) { console.error(`Plugin à régénérer (node scripts/build-plugin.mjs) : ${stale.join(', ')}`); process.exit(1); }
+  console.log(`Plugin à jour : ${Object.keys(files).length} fichiers.`);
+  process.exit(0);
+}
+for (const dir of ['skills', 'agents']) rmSync(join(OUT, dir), { recursive: true, force: true });
+for (const [p, content] of Object.entries(files)) {
+  mkdirSync(dirname(join(OUT, p)), { recursive: true });
+  writeFileSync(join(OUT, p), content);
+}
+console.log(`Plugin régénéré : ${Object.keys(files).length} fichiers dans plugin/${NAME}/ (${readdirSync(join(OUT, 'skills')).length} commandes, ${readdirSync(join(OUT, 'agents')).length} sous-agents).`);

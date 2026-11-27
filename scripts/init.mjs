@@ -62,6 +62,7 @@ function rename(dir) {
   }
 }
 
+const exportMarkers = [];
 for (const spec of specs) {
   const [id, rawPath = '.'] = spec.split(':');
   const path = rawPath.replace(/\/$/, '') || '.';
@@ -103,6 +104,7 @@ for (const spec of specs) {
   if (preset.conventions) stack.conventions = { paths: preset.conventions.paths.map(at), lines: preset.conventions.lines };
   cfg.stacks.push(stack);
   for (const entry of preset.protect ?? []) if (!cfg.protectedPaths.includes(entry)) cfg.protectedPaths.push(entry);
+  if (preset.exportIgnore) exportMarkers.push({ dest, marker: preset.exportIgnore });
   report.push(`  ${id} installé dans ${path} (pile « ${name} »)`);
   if (stack.install) next.push(`${stack.install}${path === '.' ? '' : `   (dans ${path})`}`);
   if (preset.note) next.push(preset.note);
@@ -127,6 +129,24 @@ if (projectName) cfg.project.name = projectName;
 cfg.project.type = cfg.stacks.map((s) => s.preset).join(' + ') || null;
 writeFileSync(join(ROOT, CONFIG_FILE), `${JSON.stringify(cfg, null, 2)}\n`);
 if (!args.includes('--keep-kits') && !adopt) rmSync(join(PRESETS, 'kits'), { recursive: true, force: true });
+// Le plugin et son catalogue appartiennent au dépôt S-DAL lui-même, pas aux projets créés avec lui.
+if (!adopt) for (const own of ['plugin', '.claude-plugin', 'scripts/build-plugin.mjs']) rmSync(join(ROOT, own), { recursive: true, force: true });
+
+// Certains moteurs embarquent dans le jeu exporté tout ce qu'ils trouvent dans le projet. Un fichier marqueur
+// (.gdignore pour Godot) dans les dossiers propres à S-DAL les en écarte. Un dossier qui contient déjà des
+// fichiers du moteur (un scripts/ existant, par exemple) n'est pas marqué.
+for (const { dest, marker } of exportMarkers) {
+  const engineFile = new RegExp(`\\.(${marker.unless.join('|')})$`, 'i');
+  const hasEngineFiles = (dir) => readdirSync(dir, { withFileTypes: true }).some((d) => (d.isDirectory() ? hasEngineFiles(join(dir, d.name)) : engineFile.test(d.name)));
+  const marked = [];
+  for (const dir of marker.dirs) {
+    const abs = join(dest, dir);
+    if (!existsSync(abs) || !statSync(abs).isDirectory() || existsSync(join(abs, marker.file)) || hasEngineFiles(abs)) continue;
+    writeFileSync(join(abs, marker.file), '');
+    marked.push(dir);
+  }
+  if (marked.length) report.push(`  dossiers écartés de l'export du moteur (${marker.file}) : ${marked.join(', ')}`);
+}
 const { locked, hooks } = configure();
 
 console.log([

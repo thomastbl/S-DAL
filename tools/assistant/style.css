@@ -107,3 +107,5 @@
 
 .more summary { cursor: pointer; color: var(--ligne); font-weight: 600; padding: 4px 0; }
 .more .todo-list2 { margin-top: 10px; color: var(--encre-2); font-size: 14px; }
+.more .check { margin-top: 10px; }
+.more > p { margin: 8px 0 0; }

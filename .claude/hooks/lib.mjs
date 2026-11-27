@@ -5,8 +5,18 @@ import { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiv
 
 export { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile };
 
+/**
+ * Entrée du hook. Quand le garde-fou est lancé par les réglages du dépôt (et non par le plugin S-DAL), il laisse une
+ * marque pour la session : le plugin, s'il est aussi chargé, la voit et n'exécute pas les garde-fous une deuxième fois.
+ */
 export function readInput() {
-  try { return JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { return {}; }
+  let input = {};
+  try { input = JSON.parse(readFileSync(0, 'utf8') || '{}'); } catch { input = {}; }
+  if (!process.env.SDAL_VIA_PLUGIN && input.session_id) {
+    const mark = join(STATE_DIR, `native-${String(input.session_id).replace(/[^\w-]/g, '')}`);
+    try { if (!existsSync(mark)) { mkdirSync(STATE_DIR, { recursive: true }); writeFileSync(mark, new Date().toISOString()); } } catch { /* marque facultative */ }
+  }
+  return input;
 }
 
 /** Chemin relatif au dépôt ; null si le chemin sort du dépôt. */

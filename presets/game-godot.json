@@ -57,7 +57,7 @@
       "python"
     ]
   },
-  "note": "Tests : ajouter GUT ou gdUnit4, puis renseigner stacks[].commands.tests dans project.config.json.",
+  "note": "Tests : ajouter GUT ou gdUnit4, puis renseigner stacks[].commands.tests dans project.config.json. Export du jeu : les dossiers de S-DAL sont écartés par des fichiers .gdignore ; ajoute « project.config.json » au filtre d'exclusion de tes préréglages d'export.",
   "conventions": {
     "paths": [
       "**/*.gd",
@@ -90,5 +90,23 @@
         "project.godot"
       ]
     }
+  },
+  "exportIgnore": {
+    "file": ".gdignore",
+    "dirs": [
+      "checks",
+      "tools",
+      "presets",
+      "docs",
+      "prompts",
+      "scripts"
+    ],
+    "unless": [
+      "gd",
+      "tscn",
+      "tres",
+      "gdshader",
+      "import"
+    ]
   }
 }

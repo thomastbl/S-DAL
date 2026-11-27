@@ -222,6 +222,7 @@
     return [
       head('Ligne des specs', summary),
       viewTodo(),
+      viewBranches(),
       viewRoadmap(),
       h('section', { class: 'panel' },
         all.length || state.archived ? bar : null,
@@ -242,6 +243,55 @@
     if (f) return `Ta feuille de route continue avec ${f.id}, ${lower(f.titre)} : dans Claude Code, lance /spec ${f.id}.`;
     if (!state.vision && !state.roadmap.length) return 'Tu as une idée, mais pas encore de liste de fonctionnalités ? Dans Claude Code, lance /vision suivi de ton idée : l\'agent t\'interroge et propose les premières. Si tu sais déjà ce que tu veux : /spec je veux que…';
     return 'Pour lancer un nouveau travail, décris ton besoin dans Claude Code : /spec je veux que…';
+  }
+
+  /**
+   * Branches en attente : une spec écrite ailleurs que sur cet ordinateur (fil cloud de Projects) arrive sur une
+   * branche du dépôt distant. On l'ouvre ici, on approuve sa spec comme d'habitude, puis on renvoie l'approbation.
+   */
+  let branches = null; let branchBusy = false;
+  async function loadBranches() { try { branches = await api('/api/branches'); } catch { /* le panneau reste tel quel */ } }
+  async function branchAction(path, body, okMsg) {
+    if (branchBusy) return;
+    branchBusy = true; render();
+    const r = await act(() => api(path, body), okMsg);
+    if (r?.warning) toast(r.warning, true);
+    branchBusy = false;
+    await loadBranches(); await refresh();
+  }
+  function viewBranches() {
+    const b = branches;
+    if (!b || !b.git || !b.remote) return null;
+    const list = b.branches ?? [];
+    const send = b.toSend ?? { files: [], commits: 0 };
+    const pending = send.files.length || (send.commits && !b.onBase);
+    const refreshButton = h('button', { disabled: branchBusy, onclick: () => branchAction('/api/fetch', {}, 'Liste des branches actualisée') }, branchBusy ? 'Un instant…' : 'Actualiser');
+    // Rien en attente : une seule ligne, pour pouvoir vérifier après le passage d'un fil cloud.
+    if (!list.length && !pending && b.onBase) {
+      return h('section', { class: 'panel branches quiet' }, h('div', { class: 'branches-head' },
+        h('p', { class: 'muted' }, 'Specs écrites dans un fil cloud : aucune branche en attente.'), refreshButton));
+    }
+    const dateOf = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+    return h('section', { class: 'panel branches' },
+      h('div', { class: 'branches-head' },
+        h('h2', null, 'Branches en attente'),
+        refreshButton),
+      h('p', { class: 'muted' }, 'Les specs écrites dans un fil cloud arrivent sur une branche. Ouvre la branche, approuve la spec comme d\'habitude, puis envoie l\'approbation.'),
+      h('p', { class: 'branch-here' }, 'Branche ouverte sur cet ordinateur : ', h('b', null, b.current ?? 'aucune'), b.onBase ? ' (la branche principale)' : null,
+        !b.onBase && b.base ? [' ', h('button', { class: 'link', disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: b.base }, `Retour sur ${b.base}`) }, `Revenir sur ${b.base}`)] : null),
+      pending ? h('div', { class: 'note' },
+        send.files.length ? `${send.files.length} fichier${send.files.length > 1 ? 's' : ''} d'approbation ou de spec modifié${send.files.length > 1 ? 's' : ''} sur cette branche, pas encore envoyé${send.files.length > 1 ? 's' : ''}. `
+          : `${send.commits} enregistrement${send.commits > 1 ? 's' : ''} de cette branche pas encore envoyé${send.commits > 1 ? 's' : ''}. `,
+        b.onBase ? 'Tu es sur la branche principale : ces changements partiront avec ton prochain envoi habituel.'
+          : h('button', { class: 'primary', disabled: branchBusy, onclick: () => branchAction('/api/send', {}, 'Approbation envoyée : le fil peut continuer') }, 'Envoyer l\'approbation')) : null,
+      list.length ? h('ul', { class: 'branch-list' }, list.map((br) => h('li', { class: br.current ? 'current' : null },
+        h('div', { class: 'branch-id' },
+          h('b', null, br.name), br.waiting ? h('span', { class: 'pill warn' }, 'à approuver') : null, br.current ? h('span', { class: 'pill good' }, 'ouverte') : null,
+          h('span', { class: 'muted' }, dateOf(br.date))),
+        h('ul', { class: 'branch-specs' }, br.specs.map((sp) => h('li', null, h('span', { class: `pill st-${slug(sp.statut)}` }, sp.statut), ' ', h('b', null, sp.id), ` ${sp.titre ?? ''}`))),
+        br.current ? h('span', { class: 'muted' }, 'Ses specs sont dans la ligne ci-dessous.')
+          : h('button', { disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: br.name }, `Branche ${br.name} ouverte`) }, 'Ouvrir cette branche'))))
+        : h('p', { class: 'muted' }, 'Aucune branche distante ne porte de spec pour l\'instant. Clique sur Actualiser après le passage d\'un fil.'));
   }
 
   /** La feuille de route écrite par /vision : ce qui est lancé, et la prochaine fonctionnalité avec sa commande. */
@@ -550,6 +600,7 @@
       if (arrived.length) toast(`À toi : ${arrived[0].id}, ${lower(turn(arrived[0]).title)}${arrived.length > 1 ? ` (et ${arrived.length - 1} autre${arrived.length > 2 ? 's' : ''})` : ''}`);
       if (selected && detail && !detail.archived && arrived.some((s) => s.id === selected)) { try { detail = await api(`/api/spec?id=${encodeURIComponent(selected)}`); } catch { /* la spec a disparu */ } }
       await loadArchive();
+      if (!branches || force) await loadBranches();
       if (selected && !detail?.archived && !universe().some((s) => s.id === selected)) { selected = null; detail = null; }
       const editing = tab === 'reglages' && (Object.keys(pending).length || document.activeElement?.closest?.('.form'));
       if (!editing) render();

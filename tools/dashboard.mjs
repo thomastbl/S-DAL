@@ -22,6 +22,7 @@ import { approve, approvalOf, contractHash, loadApprovals, setStatus } from '../
 import { reportData, recentGuards } from './trace.mjs';
 import { diagramData } from './ctx.mjs';
 import { assertHuman } from './human-only.mjs';
+import { branchesView, fetchRemote, openBranch, sendApprovals } from './branches.mjs';
 import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
 
 assertHuman('le tableau de bord');
@@ -230,6 +231,7 @@ const server = createServer(async (req, res) => {
       if (url.pathname === '/api/state') return send(res, 200, stateView());
       if (url.pathname === '/api/spec') { const d = specDetail(url.searchParams.get('id')); return d ? send(res, 200, d) : send(res, 404, { error: 'Spec introuvable.' }); }
       if (url.pathname === '/api/archive') return send(res, 200, archiveView());
+      if (url.pathname === '/api/branches') return send(res, 200, branchesView());
       if (url.pathname === '/api/map') return send(res, 200, diagramData());
       if (url.pathname === '/api/settings') return send(res, 200, settingsView());
       if (url.pathname === '/api/diff') { const d = diffOf(url.searchParams.get('file')); return d ? send(res, 200, d) : send(res, 404, { error: 'Ce fichier n\'est pas en attente de validation.' }); }
@@ -256,6 +258,9 @@ const server = createServer(async (req, res) => {
     }
     else if (url.pathname === '/api/criterion') { result = setManualCriterion(String(data.id), String(data.ca), data.done === true); if (result.ok) say(`${data.id} ${data.ca} ${data.done === true ? 'vérifié à la main' : 'décoché'}`); }
     else if (url.pathname === '/api/checks') result = runChecks();
+    else if (url.pathname === '/api/fetch') { result = fetchRemote(); if (result.ok) say('branches distantes actualisées'); }
+    else if (url.pathname === '/api/checkout') { result = openBranch(String(data.branch)); if (result.ok) say(`branche ouverte : ${result.branch}`); }
+    else if (url.pathname === '/api/send') { result = sendApprovals(); if (result.ok) say(`approbations envoyées sur ${result.branch}`); }
     else if (url.pathname === '/api/relock') { result = relockSeen(data.seen); if (result.ok) say(`${result.files} fichiers de gouvernance validés`); }
     else if (url.pathname === '/api/settings') { result = applySettings(data.changes); if (result.ok) say(`réglages modifiés : ${Object.keys(data.changes ?? {}).join(', ')}`); }
     else return send(res, 404, { error: 'Introuvable.' });

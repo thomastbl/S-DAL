@@ -81,7 +81,13 @@
     const box = h('div', { class: 'picker' });
     let cur = null;
     async function open(path) {
-      try { cur = await api(`/api/ls?path=${encodeURIComponent(path || '')}`); draw(); } catch (e) { toast(e.message, true); }
+      try { cur = await api(`/api/ls?path=${encodeURIComponent(path || '')}`); draw(); return true; } catch (e) { toast(e.message, true); return false; }
+    }
+    const typedPath = (input) => input.value.trim().replace(/^"|"$/g, '');
+    /** Un chemin collé dans le champ compte, même sans passer par « Aller ». */
+    async function pick(input) {
+      if (typedPath(input) && !(await open(typedPath(input)))) return;
+      onPick(cur.path);
     }
     function draw() {
       const input = h('input', { type: 'text', placeholder: 'Ou colle ici le chemin du dossier', 'aria-label': 'Chemin du dossier' });
@@ -94,8 +100,8 @@
           ? h('ul', { class: 'picker-list' }, cur.dirs.map((d) => h('li', null, h('button', { onclick: () => open(d.path) }, d.name))), cur.more ? h('li', { class: 'muted' }, `… et ${cur.more} autres dossiers`) : null)
           : h('p', { class: 'empty muted' }, 'Ce dossier ne contient aucun sous-dossier.'),
         h('div', { class: 'picker-foot' },
-          h('form', { onsubmit: (e) => { e.preventDefault(); if (input.value.trim()) open(input.value.trim().replace(/^"|"$/g, '')); } }, input, h('button', { type: 'submit' }, 'Aller')),
-          h('button', { class: 'primary', onclick: () => onPick(cur.path) }, pickLabel)));
+          h('form', { onsubmit: (e) => { e.preventDefault(); if (typedPath(input)) open(typedPath(input)); } }, input, h('button', { type: 'submit' }, 'Aller')),
+          h('button', { class: 'primary', onclick: () => pick(input) }, pickLabel)));
     }
     open(start);
     return box;
@@ -213,8 +219,12 @@
         h('div', { class: 'fieldset' }, h('span', { class: 'label' }, s.inPlace ? 'Le projet sera initialisé ici' : 'Le projet sera créé ici'),
           h('div', { class: 'where' }, preview, !s.inPlace ? h('button', { onclick: () => go({ ...s, picking: !s.picking }) }, s.picking ? 'Fermer' : 'Changer d\'emplacement') : null),
           s.picking && !s.inPlace ? picker(s.parent, 'Créer le projet dans ce dossier', (path) => go({ ...s, parent: path, picking: false })) : null),
-        h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.inPlace, onchange: (e) => go({ ...s, inPlace: e.target.checked, picking: false }) }),
-          h('span', null, h('b', null, 'Initialiser ce dossier-ci au lieu d\'en créer un nouveau'), h('br'), h('span', { class: 'muted' }, 'À cocher seulement si ce dossier vient d\'être créé sur GitHub avec « Use this template ». Ne le fais pas dans ton dossier S-DAL d\'origine : il deviendrait un projet.'))),
+        h('details', { class: 'more', open: s.inPlace },
+          h('summary', null, 'Cas particulier : ce dossier vient de GitHub (« Use this template »)'),
+          state.canInitHere
+            ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: s.inPlace, onchange: (e) => go({ ...s, inPlace: e.target.checked, picking: false }) }),
+              h('span', null, h('b', null, 'Initialiser ce dossier-ci au lieu d\'en créer un nouveau'), h('br'), h('span', { class: 'muted' }, 'Le dossier depuis lequel tu as lancé l\'assistant deviendra lui-même le projet. À ne cocher que s\'il vient d\'être créé sur GitHub avec « Use this template ».')))
+            : h('p', { class: 'muted' }, 'Indisponible ici : ce dossier a déjà servi à créer ou équiper d\'autres projets, c\'est donc ton dossier S-DAL d\'origine. Il reste intact, et chaque projet est créé dans son propre dossier.')),
         h('div', { class: 'nav' }, back(), next))];
     }
     if (s.step === 2) {

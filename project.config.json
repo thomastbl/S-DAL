@@ -192,10 +192,13 @@
     "S-DAL.sh",
     "Tableau-de-bord.cmd",
     "Tableau-de-bord.command",
-    "Tableau-de-bord.sh"
+    "Tableau-de-bord.sh",
+    "plugin/",
+    ".claude-plugin/"
   ],
   "specs": {
-    "keepClosed": 20
+    "keepClosed": 20,
+    "numbering": "auto"
   },
   "dashboard": {
     "port": 4777,

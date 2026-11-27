@@ -1,0 +1,14 @@
+{
+  "name": "s-dal",
+  "description": "Le plugin S-DAL, pour utiliser un projet S-DAL dans les fils cloud de Projects",
+  "owner": {
+    "name": "Thomas Teboul"
+  },
+  "plugins": [
+    {
+      "name": "s-dal",
+      "source": "./plugin/s-dal",
+      "description": "Commandes, sous-agents et garde-fous de S-DAL pour les sessions qui ne lisent pas les réglages du dépôt"
+    }
+  ]
+}

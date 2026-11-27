@@ -84,9 +84,15 @@ function registry() { const list = readJson(REGISTRY, []); return Array.isArray(
 function saveRegistry(list) { mkdirSync(dirname(REGISTRY), { recursive: true }); writeFileSync(REGISTRY, `${JSON.stringify(list, null, 2)}\n`); }
 function remember(dir, origin) {
   const list = registry().filter((p) => resolve(p.path) !== dir);
-  list.unshift({ path: dir, origin, added: new Date().toISOString() });
+  list.unshift({ path: dir, origin, from: TEMPLATE, added: new Date().toISOString() });
   saveRegistry(list);
 }
+/**
+ * Ce dossier a-t-il déjà servi à créer ou équiper un autre projet ? Si oui, c'est le dossier S-DAL d'origine : on
+ * refuse de l'initialiser sur place, ce qui le transformerait en projet. Les entrées d'avant cette règle n'ont pas
+ * de provenance : dans le doute, elles comptent.
+ */
+const usedAsSource = () => registry().some((p) => resolve(p.path) !== TEMPLATE && (p.from ? resolve(p.from) === TEMPLATE : true));
 function projectView(p) {
   const dir = resolve(p.path); const cfg = config(dir);
   return { path: dir, name: cfg?.project?.name || basename(dir), type: cfg?.project?.type || null, origin: p.origin, exists: isDir(dir), equipped: equipped(dir), backup: backupsOf(dir).pop() ?? null };
@@ -105,6 +111,7 @@ function stateView() {
     projects: registry().map(projectView),
     tools: { git: has('git'), claude: has('claude'), node: process.version },
     suggestedParent: dirname(TEMPLATE),
+    canInitHere: !usedAsSource(),
   };
 }
 
@@ -134,7 +141,7 @@ function listDir(asked) {
 function inspect(asked) {
   const dir = resolve(String(asked || ''));
   if (!isDir(dir)) return { ok: false, error: `${dir} n'est pas un dossier.` };
-  if (dir === parse(dir).root || dir === homedir()) return { ok: false, error: 'Ce dossier est trop large pour être un projet. Choisis le dossier du projet lui-même.' };
+  if (dir === parse(dir).root || dir === homedir()) return { ok: false, error: `${dir} est un lecteur entier ou ton dossier personnel, pas un projet. Entre dans le dossier du projet (son chemin doit s'afficher en haut de l'explorateur), puis choisis-le.` };
   if (dir === TEMPLATE || dir.startsWith(TEMPLATE + sep) || TEMPLATE.startsWith(dir + sep)) return { ok: false, error: 'C\'est le dossier de S-DAL. Choisis le dossier de ton projet.' };
   if (equipped(dir)) return { ok: true, equipped: true, path: dir, name: config(dir)?.project?.name || basename(dir) };
   if (existsSync(join(dir, 'project.config.json'))) return { ok: false, error: 'Ce dossier contient déjà un fichier project.config.json qui ne vient pas d\'une installation complète de S-DAL. Vérifie-le avant de continuer.' };
@@ -176,6 +183,9 @@ function create({ parent, name, type, inPlace }) {
   if (!presets().some((p) => p.id === type)) return { ok: false, error: 'Type de projet inconnu.' };
   if (!NAME.test(String(name || ''))) return { ok: false, error: 'Le nom ne contient que des minuscules, des chiffres et des tirets, et commence par une lettre ou un chiffre.' };
   let dest = TEMPLATE;
+  if (inPlace && usedAsSource()) {
+    return { ok: false, error: 'Ce dossier a déjà servi à créer ou équiper d\'autres projets : c\'est ton dossier S-DAL d\'origine. Décoche l\'initialisation sur place : le projet sera créé dans un nouveau dossier.' };
+  }
   if (!inPlace) {
     const base = resolve(String(parent || ''));
     if (!isDir(base)) return { ok: false, error: 'Choisis le dossier où créer le projet.' };
@@ -183,14 +193,14 @@ function create({ parent, name, type, inPlace }) {
     if (dest === TEMPLATE || dest.startsWith(TEMPLATE + sep)) return { ok: false, error: 'Le projet ne peut pas être créé à l\'intérieur du dossier S-DAL.' };
     if (existsSync(dest) && readdirSync(dest).length) return { ok: false, error: `Le dossier ${dest} existe déjà et n'est pas vide. Choisis un autre nom ou un autre emplacement.` };
     mkdirSync(dest, { recursive: true });
-    const skip = new Set(['.git', 'node_modules']);
+    const skip = new Set(['.git', 'node_modules', 'plugin', '.claude-plugin']);
     cpSync(TEMPLATE, dest, {
       recursive: true,
       filter: (src) => {
         const rel = src.slice(TEMPLATE.length + 1);
         if (!rel) return true;
         const top = rel.split(sep)[0];
-        return !skip.has(top) && !(rel.split(sep).length === 1 && HUB_LAUNCHERS.has(top)) && rel !== join('.claude', 'state');
+        return !skip.has(top) && !(rel.split(sep).length === 1 && HUB_LAUNCHERS.has(top)) && rel !== join('.claude', 'state') && rel !== join('scripts', 'build-plugin.mjs');
       },
     });
     if (has('git')) run('git', ['init', '-b', 'main'], dest);

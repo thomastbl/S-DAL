@@ -77,6 +77,7 @@ const config = {
       for (const k of ['pattern', 'requires']) if (r[k]) { try { new RegExp(r[k]); } catch { p.push(`rules.${r.id} : expression invalide`); } }
     }
     if (cfg.specs?.keepClosed !== undefined && !(Number.isInteger(cfg.specs.keepClosed) && cfg.specs.keepClosed >= 0)) p.push('specs.keepClosed doit être un entier positif ou nul');
+    if (cfg.specs?.numbering !== undefined && !['auto', 'suite', 'horodatage'].includes(cfg.specs.numbering)) p.push('specs.numbering doit valoir « auto », « suite » ou « horodatage »');
     for (const k of ['branchPattern', 'commitPattern']) { try { new RegExp(cfg.git?.[k] ?? ''); } catch { p.push(`git.${k} : expression invalide`); } }
     const { files, remove } = expectedArtifacts(cfg);
     const stale = Object.entries(files).filter(([f, content]) => !exists(f) || read(f).replace(/\r\n/g, '\n') !== content).map(([f]) => f).concat(remove);

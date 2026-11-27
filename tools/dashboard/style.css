@@ -266,3 +266,15 @@ td.n, th.n { text-align: right; }
   .signal { grid-template-columns: 22px 1fr; }
   .signal > span:last-of-type, .signal pre { grid-column: 2; }
 }
+
+/* Branches en attente (specs écrites dans un fil cloud) */
+.panel.branches { gap: 10px; border-left: 5px solid var(--ligne); }
+.panel.branches h2, .panel.branches p { margin: 0; }
+.branches-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.branch-list { list-style: none; margin: 0; padding: 0; display: grid; }
+.branch-list > li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 16px; align-items: center; padding: 12px 0; border-top: 1px solid var(--trait); }
+.branch-list > li.current { background: var(--ligne-pale); margin: 0 -12px; padding: 12px; border-radius: 4px; }
+.branch-id { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; grid-column: 1 / -1; }
+.branch-id b { font-family: var(--code); font-size: 14px; overflow-wrap: anywhere; }
+.branch-specs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.panel.branches.quiet { border-left-color: var(--trait); padding-top: 10px; padding-bottom: 10px; }
