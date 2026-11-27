@@ -1,0 +1,7 @@
+{
+  "name": "Game.Services",
+  "rootNamespace": "Game.Services",
+  "references": ["Game.Gameplay", "Game.Core"],
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

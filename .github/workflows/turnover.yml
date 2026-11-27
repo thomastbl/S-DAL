@@ -1,0 +1,22 @@
+# Mesure hebdomadaire du code turnover (agent vs humain). Informatif : ne bloque rien.
+name: Code turnover
+
+on:
+  schedule:
+    - cron: '17 6 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  turnover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node scripts/metrics/turnover.mjs --min-age 14 --max-age 60

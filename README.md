@@ -1,0 +1,278 @@
+# S-DAL — Spec-Driven Agentic Lifecycle
+
+**S-DAL** est un template de projet piloté par agents, pour Claude Code : un dépôt de départ pour **n'importe quel type de projet** (web, API, programme Python, jeu Godot, Unity ou Roblox,
+ou tout autre langage), qui encadre un agent de code pour qu'il ne dérive pas : le code part d'une spec approuvée
+par l'humain, il est jugé par des contrôles automatiques que l'agent ne peut pas modifier, relu par un critique
+indépendant, et chaque décision laisse une trace lisible.
+
+Il applique les mesures contre l'« entropie agentique » — la dérive progressive d'un code écrit par des actions
+autonomes, rapides et à vue courte. La correspondance mesure par mesure est dans
+[`docs/CONFORMITE.md`](docs/CONFORMITE.md).
+
+**Tout se règle dans un seul fichier : `project.config.json`.**
+
+---
+
+## Démarrage
+
+Prérequis : [Claude Code](https://code.claude.com), Node.js ≥ 20 (hooks, contrôles et outils sont en Node, sans
+dépendance), git. Sous Windows : Git Bash.
+
+1. **Créer le dépôt** : pousse ce dossier sur GitHub, puis *Settings → General → Template repository*. Pour chaque
+   projet : *Use this template*, puis clone.
+2. **Choisir le type de projet** (une seule fois, toi, pas l'agent) :
+   ```bash
+   node scripts/init.mjs --list
+   node scripts/init.mjs game-godot --name mon-jeu
+   node scripts/init.mjs web-ts --name mon-app
+   node scripts/init.mjs api-go:api web-ts:web --name mon-app    # plusieurs piles, chacune dans son dossier
+   node scripts/init.mjs generic                                 # tout autre projet
+   ```
+3. **Installer les outils** indiqués par le script, puis premier commit.
+4. **Vérifier** : `node checks/run.mjs` — tout doit être vert ou « ignoré » (outil pas encore installé).
+5. **Protéger `main`** sur GitHub (*Settings → Branches*) : PR obligatoire, contrôle « Porte de qualité » requis.
+   Remplace `@OWNER` dans `.github/CODEOWNERS`.
+
+| Type | Pour | Couches par défaut | Outils de la pile |
+|---|---|---|---|
+| `web-ts` | application web ou service Node en TypeScript | domain → application → infrastructure / presentation | ESLint, tsc, Vitest, npm audit |
+| `api-go` | API ou service en Go | idem, sous `internal/` | golangci-lint, go build, go test, govulncheck |
+| `python` | service, outil ou programme IA | idem, sous `src/app/` | ruff, mypy, pytest, pip-audit |
+| `game-godot` | jeu Godot 4 (GDScript) | core → gameplay → services / ui | gdlint, gdformat |
+| `game-unity` | jeu Unity (C#) | Core → Gameplay → Services / UI, plus assembly definitions | à renseigner |
+| `game-roblox` | jeu Roblox (Luau, Rojo) | shared → server / client | selene, stylua |
+| `generic` | tout le reste | aucune (à déclarer si voulu) | à renseigner |
+
+Chaque type fournit un petit exemple de code rangé en couches, les règles de la pile et ses conventions. Les
+contrôles universels (couches, cycles, couplage, lisibilité, duplication, secrets, règles du projet) fonctionnent
+pour tous les types, y compris `generic`, sans outil externe.
+
+## Sur un projet existant
+
+Le template s'installe aussi sur un projet déjà commencé, sans copier d'exemple de code et sans rien détruire.
+Depuis le dossier du template (vierge), pas depuis le projet :
+
+```bash
+node scripts/adopt.mjs /chemin/vers/mon-projet game-godot --name mon-jeu
+node scripts/adopt.mjs /chemin/vers/mon-projet api-go:api web-ts:web      # piles dans des sous-dossiers
+```
+
+Ce que fait la commande, dans l'ordre :
+
+1. **Sauvegarde** : copie complète du projet à côté de lui (`mon-projet-avant-template-<date>`), `.git` et
+   modifications non commitées compris, puis vérification fichier par fichier. Si la copie est incomplète, rien
+   n'est touché. Les dossiers régénérables (`node_modules`, `.godot`, `Library`, caches) ne sont pas copiés.
+2. **Point de retour git** (si le projet est un dépôt) : étiquette `avant-template-<date>` et branche
+   `chore/adoption-template`. Rien n'est commité à ta place.
+3. **Installation de la gouvernance.** Un fichier du projet n'est jamais écrasé : s'il doit être remplacé
+   (`CLAUDE.md`, `.claude/settings.json`…), l'ancien est d'abord déplacé dans `docs/adoption/anciens/`. Ton
+   `README.md` reste le tien ; le guide du template devient `docs/TEMPLATE.md`.
+4. **Déclaration de la pile en mode adoption** : aucune couche imposée, seules les commandes dont l'outillage existe
+   déjà sont retenues, et les contrôles que le code existant ne peut pas encore respecter démarrent en `warn`.
+5. **Rapport** : `docs/adoption/RAPPORT.md` — ce qui a été fait, ce qui reste à faire à la main, état des lieux.
+
+Si le projet a déjà un dossier `scripts/`, `tools/`, `checks/` ou `presets/`, tes fichiers y restent modifiables et
+analysés ; seuls les fichiers du template y sont protégés.
+
+**Revenir en arrière**, à tout moment :
+
+```bash
+node scripts/adopt.mjs --revert /chemin/vers/mon-projet
+```
+
+Le projet est remis exactement dans l'état de la sauvegarde. L'état équipé est mis de côté dans
+`mon-projet-equipe-<date>` (le retour arrière est lui-même réversible) et la sauvegarde est conservée. Les
+dépendances et caches d'avant ne sont pas touchés ; ceux apparus depuis sont retirés.
+
+## Utilisation au quotidien
+
+| Étape | Qui | Commande |
+|---|---|---|
+| Partir d'une idée encore floue | toi | `/vision un jeu où…` : l'agent t'interroge, écrit la vision (`docs/domain/vision.md`) et propose la feuille de route (`docs/specs/feuille-de-route.md`) |
+| Décrire le besoin | toi | `/spec je veux que le joueur puisse…`, ou `/spec F1` pour une ligne de la feuille de route |
+| Relire et approuver la spec | **toi uniquement** | bouton « Approuver » du tableau de bord, ou `node tools/approve.mjs SPEC-0001` |
+| Implémenter, tâche par tâche | agent + sous-agent tester | `/implement SPEC-0001` |
+| Lancer la revue indépendante | toi | `/review SPEC-0001` : le sous-agent reviewer note le travail et te le résume |
+| Pousser, ouvrir la PR, fusionner | toi (l'agent demande) | la CI bloque si un contrôle échoue |
+| Avant de compacter une longue session | agent | `/flush`, puis `/compact` |
+
+Tu n'as pas besoin de lire le code. Ce que tu relis : la spec (deux pages, en langage courant), le **résumé pour
+humain** de la PR, la note du reviewer, les critères marqués `(manuel)` — utiles pour un jeu, où le ressenti ne se
+teste pas — et `docs/CARTE.md`, la carte du projet.
+
+## Tableau de bord
+
+```bash
+node tools/dashboard.mjs
+```
+
+À lancer toi-même, dans une fenêtre de terminal à toi (invite de commandes, PowerShell, Terminal), depuis le dossier
+du projet. La page s'ouvre dans ton navigateur et te demande le **code à six chiffres affiché dans le terminal**.
+
+| Onglet | Ce que tu y fais |
+|---|---|
+| Specs | voir chaque spec avancer de station en station, avec une couleur par état ; chercher, filtrer par état, trier, consulter les archives ; voir, en tête de page et dans chaque spec, **l'étape qui t'attend** ; lire une spec et l'**approuver** ; la marquer terminée ou l'abandonner |
+| Signaux | l'état de chaque contrôle (vert, ambre, rouge) et le détail des échecs ; relancer les contrôles |
+| Activité | les actions à risque que les garde-fous ont refusées ou t'ont soumises |
+| Carte | comment le code est rangé, qui dépend de qui, quels fichiers sont trop couplés |
+| Gouvernance | les fichiers protégés modifiés depuis ta dernière validation, avec leur diff ; les propositions de l'agent |
+| Réglages | les réglages courants, sans éditer le fichier JSON |
+| Specs (suite) | la **feuille de route** issue de `/vision` : ce qui est lancé, la prochaine fonctionnalité et sa commande à copier |
+| Guide | par où commencer selon ta situation : partir d'une idée, créer une fonctionnalité, bien formuler une demande ; des exemples à copier et, pour chaque étape, les specs qui s'y trouvent |
+
+**Tes étapes.** En tête de l'onglet Specs, le panneau « À toi de jouer » liste ce qui attend une action de ta part,
+toutes specs confondues : une ligne apparaît quand l'étape arrive et disparaît une fois faite. Dans chaque spec,
+« Tes étapes » montre le parcours complet : ce qui est fait, l'étape à faire maintenant avec son bouton ou sa commande
+à copier, ce qui viendra ensuite (approuver, lancer `/implement`, laisser l'agent travailler, lancer `/review`,
+cocher les critères à vérifier à la main, clore). Quand une étape arrive pendant que la page est ouverte, un message
+s'affiche et le titre de l'onglet du navigateur indique le nombre d'actions en attente.
+
+Le tableau de bord peut approuver une spec, changer la configuration et valider des fichiers de gouvernance : il est
+donc **réservé à l'humain**, et l'agent ne doit pas pouvoir s'en servir. Les protections, par couches :
+
+- **Il refuse de démarrer** dans un terminal ouvert par un agent, ou sans terminal interactif.
+- **L'agent ne peut pas le lancer ni lui parler** : les hooks et les permissions refusent `node tools/dashboard.mjs`,
+  `node tools/approve.mjs` et toute commande visant son adresse locale.
+- **Code d'appairage** : affiché seulement dans ton terminal, jamais écrit sur disque. Cinq codes faux et il s'arrête.
+- **Il n'écoute que ta machine** (`127.0.0.1`), vérifie le nom d'hôte et l'origine de chaque écriture, et exige le
+  jeton de session sur chaque appel : une page web ouverte dans un autre onglet ne peut rien lui faire faire.
+- **Rien de ce que l'agent écrit n'est exécuté** : le texte des specs, des traces et des diffs est affiché comme du
+  texte, jamais comme du HTML, et la page interdit tout script qui ne vient pas d'elle.
+- **Tu approuves ce que tu as lu** : si une spec ou un fichier a changé entre ta lecture et ton clic, l'action est
+  refusée. Pour valider des fichiers de gouvernance, il faut avoir ouvert le diff de chacun.
+- **Approbation enregistrée** : chaque approbation est inscrite dans `docs/quality/approvals.json`, avec l'empreinte
+  du contrat approuvé (sections 1 à 5 de la spec). Le contrôle `spec-approval` refuse une spec dont le statut a été
+  changé autrement, ou dont le contrat a été réécrit après coup.
+
+Sans navigateur : `node tools/approve.mjs` liste les specs, `node tools/approve.mjs SPEC-0001` affiche le contrat
+et demande confirmation.
+
+---
+
+## Configuration : `project.config.json`
+
+Après toute modification : `node scripts/configure.mjs`, qui régénère les fichiers dérivés (réglages Claude Code,
+règles par couche, tableau de `docs/architecture.md`, modèles des sous-agents) et revalide les fichiers de
+gouvernance. Puis redémarre Claude Code. L'agent ne peut ni modifier ce fichier ni lancer ce script.
+
+| Clé | Rôle | Valeurs |
+|---|---|---|
+| `gate.mode` | la porte de qualité bloque-t-elle ? | `warn` (départ), `enforce` |
+| `gate.checks.<contrôle>` | niveau de chaque contrôle | `error`, `warn`, `off` |
+| `limits` | tailles : mémoire, duplication, PR, couplage, durée des tests | nombres |
+| `readability` | seuils de lisibilité (ligne, identifiants, imbrication, complexité) | nombres |
+| `stacks[]` | piles du projet : `path`, `languages`, `source`, `layers`, `composition`, `commands`, `conventions` | voir ci-dessous |
+| `approval.level` | approbation des commandes | `manuel`, `semi-auto`, `auto` |
+| `approval.allow` / `ask` / `deny` | préfixes de commandes autorisés, soumis, refusés | listes |
+| `risk` | seuil de la grille de risque, alerte de risque cumulé | nombres |
+| `reminders` | seuils et désactivation des rappels système | `thresholds`, `disabled`, `cooldown` |
+| `context` | troncature des sorties, délais, lecture bornée, taille de la carte | nombres |
+| `roles` | modèles du planner, du tester et du reviewer ; tester activé ou non ; gardien | voir ci-dessous |
+| `git` | branches protégées, format des branches et des commits | expressions |
+| `specs.keepClosed` | nombre de specs closes gardées dans `docs/specs/` ; les plus anciennes vont dans `docs/specs/archive/` | entier (20) |
+| `memory.triggers` | documents de domaine à charger selon les mots de la demande | `{ keywords, load }` |
+| `rules` | règles propres au projet, sans écrire de code | `{ id, message, paths, pattern \| requires }` |
+| `skills.allowedTools` | outils qu'une skill a le droit de déclarer | liste |
+| `languages` | ajouter ou ajuster un langage (extensions, imports, commentaires) | voir `checks/languages.json` |
+| `ci` | options de CI (`codeql`) | booléens |
+| `protectedPaths` | fichiers que l'agent ne peut pas modifier | chemins |
+
+**Adapter les couches.** Dans `stacks[].layers`, chaque couche a ses dossiers (`paths`), une `description`, la liste
+des couches dont elle peut dépendre (`mayImport`) et, si besoin, `pure: true` (aucune bibliothèque externe) ou
+`importPatterns` (pour les langages qui importent par nom plutôt que par chemin). Exemple, pour ajouter une couche
+`ia` à un jeu :
+```json
+"ia": { "paths": ["ia"], "description": "Comportements des personnages non joueurs.", "mayImport": ["core"] }
+```
+
+**Adapter les commandes.** `stacks[].commands` accepte `lint`, `lintFiles` (avec `{files}` ou `{dirs}`), `types`,
+`tests`, `security`, `bench`. Une commande absente est simplement ignorée ; un outil absent est signalé sans bloquer
+en local, et bloque en CI.
+
+**Ajouter une règle du projet**, par exemple interdire un appel dans une couche :
+```json
+"rules": [{ "id": "pas-de-get-node", "paths": ["core/**"], "pattern": "get_node\\(", "message": "Le cœur ne touche pas à l'arbre de scène." }]
+```
+
+**Rôles.** `roles.reviewer.model` doit désigner un modèle **différent** de celui avec lequel tu codes (`opus`,
+`sonnet`, `haiku`, ou un identifiant complet). `roles.guardian` active un modèle dédié qui inspecte les commandes
+sensibles avant exécution (`patterns` vide = toutes les commandes ; `enabled: false` pour le couper).
+`roles.tester.enabled: false` laisse l'agent écrire lui-même ses tests.
+
+---
+
+## Ce que fait chaque mécanisme
+
+| Manifestation de l'entropie | Contre-mesures | Où |
+|---|---|---|
+| Dérive par rapport à l'intention architecturale | spec approuvée par l'humain ; planificateur en lecture seule ; couches vérifiées ; règles par couche chargées à la demande | `docs/specs/`, `.claude/agents/planner.md`, contrôles `spec-link`, `architecture` |
+| Défauts invisibles aux tests | couches, cycles, couplage, lisibilité, duplication, sécurité contrôlés à part ; code turnover | `checks/code.mjs`, `scripts/metrics/turnover.mjs` |
+| Oubli des instructions | 26 rappels en 6 catégories, déclenchés par des événements ; ré-ancrage après compaction | `.claude/hooks/reminders.json`, `.claude/hooks/post-tool.mjs` |
+| Saturation du contexte | carte du dépôt classée, extraction ciblée, lecture bornée, troncature, sorties compactes | `tools/ctx.mjs`, `.claude/hooks/guard-read.mjs` |
+| Mémoire qui grossit ou se contredit | trois niveaux, faits typés, pierres tombales, portées, recherche dédiée, `/flush` | `docs/knowledge/`, `tools/mcp-server.mjs`, contrôles `memory`, `context-budget` |
+| Redondance entre agents | trois couches de rôles, un seul agent écrit le code de production | `.claude/agents/`, `CLAUDE.md` §7 |
+| Auto-vérification bruitée | juge déterministe ; critique indépendant noté, sur un autre modèle ; porte en CI | `checks/run.mjs`, `.claude/agents/reviewer.md`, `.github/workflows/quality-gate.yml` |
+| Actions dangereuses qui s'accumulent | 5 couches de sécurité, grille de risque calculée, gardien, risque cumulé | `.claude/hooks/guard-bash.mjs`, `.claude/hooks/patterns.json`, `tools/risk.mjs` |
+| Contamination par des skills ou du contenu externe | registre, audit des skills, mémoire sans instructions, réglages figés en session | contrôle `skills-audit`, `docs/quality/skills-registry.md`, `.claude/hooks/config-change.mjs` |
+| Dette de prompt | gabarits centralisés, variables déclarées, structure standard | `prompts/`, contrôle `prompts` |
+| Dette cognitive | traces de raisonnement et graphe d'exécution, petites PR, résumé pour humain, carte du projet | `tools/trace.mjs`, `docs/traces/`, contrôle `diff-size` |
+
+## Déploiement progressif de la porte de qualité
+
+1. **Avertissement** (`gate.mode: "warn"`, état initial) : tout est mesuré, rien ne bloque en CI. Les hooks font déjà
+   corriger l'agent au fil de l'eau.
+2. **Revue de PR par règles** : active `.github/workflows/ai-review.yml` (secret `CLAUDE_CODE_OAUTH_TOKEN` généré
+   par `claude setup-token`, variable de dépôt `AI_REVIEW=true`).
+3. **Validation locale** : hooks git (`.githooks/`), `/review`, contrôles après chaque écriture — déjà en place.
+4. **Mode bloquant** (`gate.mode: "enforce"`) : les contrôles à `error` bloquent la fusion.
+   `node checks/run.mjs --report` montre lesquels sont assez fiables pour passer de `warn` à `error`.
+5. **Audit continu** : note les faux positifs dans `docs/quality/false-positives.md` et ajuste par PR dédiée.
+
+## Commandes
+
+```bash
+node checks/run.mjs                    # tous les contrôles (--changed, --strict, --only a,b, --fast, --report)
+node checks/run.mjs --relock           # toi uniquement : valider des fichiers de gouvernance relus
+node scripts/configure.mjs             # toi uniquement : appliquer project.config.json (--check pour prévisualiser)
+node scripts/adopt.mjs <projet> <type> # toi uniquement, depuis le template : équiper un projet existant (--revert)
+node tools/dashboard.mjs               # toi uniquement : tableau de bord (approuver, voir, régler)
+node tools/approve.mjs SPEC-0001       # toi uniquement : approuver une spec depuis le terminal
+node tools/ctx.mjs map                 # carte du dépôt classée   | symbol <Nom> | kb <mots> | diagram --write
+node tools/trace.mjs report SPEC-0001  # graphe d'exécution d'une spec | tail
+node tools/specs.mjs next              # prochain numéro de spec | path SPEC-0001 | archive | roadmap
+node tools/risk.mjs 2 3 2 4 5 1 1 1 3 1   # grille de risque
+node scripts/metrics/turnover.mjs      # code turnover, agent contre humain
+```
+
+**Modifier une règle protégée** : édite le fichier toi-même, ou lance une session de maintenance
+`CLAUDE_GUARD_UNLOCK=1 claude` où l'agent peut l'éditer. Dans les deux cas, relis le diff puis
+`node checks/run.mjs --relock`.
+
+**Specs et passage à l'échelle.** Les numéros commencent à `SPEC-0001` et continuent au-delà de `SPEC-9999`
+(`SPEC-10000`, …). Les specs terminées ou abandonnées restent dans `docs/specs/` tant qu'elles font partie des 20
+plus récentes (`specs.keepClosed`) ; les plus anciennes sont rangées dans `docs/specs/archive/` au début de chaque
+session, quand tu clos une spec depuis le tableau de bord, ou avec `node tools/specs.mjs archive`. Une spec archivée
+garde son numéro, son approbation et sa trace ; elle reste trouvable (`node tools/ctx.mjs kb`, puce « Archives » du
+tableau de bord) et reste vérifiée par le contrôle complet, mais l'agent ne peut plus la modifier. Pour en reprendre
+une, remets toi-même son fichier dans `docs/specs/`. Les hooks retrouvent la spec active par un pointeur
+(`.claude/state/active-spec.json`) : leur durée ne dépend plus du nombre de specs.
+
+## Limites à connaître
+
+- **Analyse par expressions régulières.** L'index (imports, symboles) et les métriques de lisibilité ne passent pas
+  par un compilateur : ils sont approximatifs, surtout pour la complexité par fonction. Les linters des piles donnent
+  les valeurs exactes quand ils existent.
+- **Les hooks sont des garde-fous, pas un bac à sable.** Un agent qui contournerait une protection par un moyen
+  détourné serait repéré ensuite par le contrôle `integrity`, en local comme en CI, mais pas empêché sur le moment.
+- **Skills installées hors du dépôt** (niveau utilisateur, plugins) : elles échappent au registre et à l'audit.
+- **Jeux** : pas de tests fournis pour Godot, Unity et Roblox (ajoute GUT, le Test Framework Unity ou TestEZ, puis
+  renseigne `commands.tests`) ; aucun analyseur de sécurité automatique pour GDScript et Luau.
+- **Réglages figés en session** : un changement de `.claude/settings.json` ou d'une skill pendant une session
+  n'est pas appliqué à cette session. Redémarre Claude Code.
+- **Commandes réservées à l'humain** : le tableau de bord et `approve` exigent un terminal interactif. Sous Windows,
+  les lancer depuis l'invite de commandes, PowerShell ou Windows Terminal plutôt que depuis Git Bash.
+- **Approbations** : un agent qui écrirait lui-même, par un script détourné, le registre des approbations et le
+  fichier d'empreintes ne serait pas détecté par les contrôles. C'est la limite déjà citée : les hooks ne sont pas
+  un bac à sable. L'historique git montre qui a commité chaque approbation.
+- **Le gardien** consomme un appel à un petit modèle pour chaque commande sensible.
+- **CodeQL** est gratuit pour les dépôts publics ; un dépôt privé demande l'offre GitHub Code Security.

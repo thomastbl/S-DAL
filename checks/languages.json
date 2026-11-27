@@ -1,0 +1,304 @@
+{
+  "typescript": {
+    "ext": [
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".mjs",
+      ".cjs"
+    ],
+    "lineComment": "//",
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "strings": [
+      "`",
+      "\"",
+      "'"
+    ],
+    "imports": [
+      "\\bfrom\\s*['\"]([^'\"\\n]+)['\"]",
+      "\\bimport\\s*['\"]([^'\"\\n]+)['\"]",
+      "\\b(?:require|import)\\s*\\(\\s*['\"]([^'\"\\n]+)['\"]\\s*\\)"
+    ],
+    "resolver": "relative",
+    "resolveExt": [
+      "",
+      ".ts",
+      ".tsx",
+      ".js",
+      ".jsx",
+      ".mjs",
+      ".cjs",
+      "/index.ts",
+      "/index.tsx",
+      "/index.js"
+    ],
+    "defs": [
+      "^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?function\\s*\\*?\\s*([A-Za-z_$][\\w$]*)",
+      "^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:abstract\\s+)?class\\s+([A-Za-z_$][\\w$]*)",
+      "^(?:export\\s+)?(?:const|let|var)\\s+([A-Za-z_$][\\w$]*)\\s*[=:]",
+      "^[ \\t]*(?:export\\s+)?(?:interface|type|enum)\\s+([A-Za-z_$][\\w$]*)"
+    ],
+    "funcs": [
+      "^[ \\t]*(?:export\\s+)?(?:default\\s+)?(?:async\\s+)?function\\b",
+      "^[ \\t]*(?:export\\s+)?(?:const|let|var)\\s+[\\w$]+\\s*(?::[^=]+)?=\\s*(?:async\\s*)?(?:\\([^)]*\\)|[\\w$]+)\\s*(?::[^=]+)?=>",
+      "^[ \\t]+(?:(?:public|private|protected|static|async|override|readonly)\\s+)*(?!if\\b|for\\b|while\\b|switch\\b|catch\\b|return\\b|function\\b)[A-Za-z_$][\\w$]*\\s*\\([^)]*\\)\\s*(?::[^{;]+)?\\{"
+    ],
+    "decisions": "\\b(?:if|for|while|case|catch)\\b|&&|\\|\\||\\?\\?",
+    "test": "\\.(?:test|spec)\\.[cm]?[jt]sx?$|(?:^|/)__tests__/",
+    "disable": "eslint-disable|@ts-ignore|@ts-nocheck|\\b(?:it|test|describe)\\.(?:skip|only)\\(",
+    "depthOffset": 1
+  },
+  "go": {
+    "ext": [
+      ".go"
+    ],
+    "lineComment": "//",
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "strings": [
+      "`",
+      "\""
+    ],
+    "imports": [],
+    "resolver": "go",
+    "defs": [
+      "^func\\s+(?:\\([^)]*\\)\\s*)?([A-Za-z_]\\w*)",
+      "^type\\s+([A-Za-z_]\\w*)",
+      "^(?:var|const)\\s+([A-Za-z_]\\w*)"
+    ],
+    "funcs": [
+      "^func\\b"
+    ],
+    "decisions": "\\b(?:if|for|case|select)\\b|&&|\\|\\|",
+    "test": "_test\\.go$",
+    "disable": "//\\s*nolint|\\bt\\.Skip\\(",
+    "depthOffset": 0
+  },
+  "python": {
+    "ext": [
+      ".py"
+    ],
+    "lineComment": "#",
+    "strings": [
+      "\"\"\"",
+      "'''",
+      "\"",
+      "'"
+    ],
+    "imports": [
+      "^[ \\t]*import\\s+([\\w.]+)",
+      "^[ \\t]*from\\s+(\\.*[\\w.]*)\\s+import\\s+([\\w, \\t]+)"
+    ],
+    "resolver": "python",
+    "defs": [
+      "^[ \\t]*(?:async\\s+)?def\\s+(\\w+)",
+      "^[ \\t]*class\\s+(\\w+)",
+      "^([A-Z][A-Z0-9_]+)\\s*="
+    ],
+    "funcs": [
+      "^[ \\t]*(?:async\\s+)?def\\s"
+    ],
+    "decisions": "\\b(?:if|elif|for|while|except|and|or|case)\\b",
+    "indent": true,
+    "test": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$|(?:^|/)tests?/",
+    "disable": "#\\s*noqa|#\\s*type:\\s*ignore|pytest\\.mark\\.skip|unittest\\.skip",
+    "depthOffset": 1
+  },
+  "gdscript": {
+    "ext": [
+      ".gd"
+    ],
+    "lineComment": "#",
+    "strings": [
+      "\"\"\"",
+      "\"",
+      "'"
+    ],
+    "imports": [
+      "(?:preload|load)\\s*\\(\\s*[\"']res://([^\"']+)[\"']\\s*\\)",
+      "^extends\\s+[\"']res://([^\"']+)[\"']"
+    ],
+    "resolver": "root",
+    "defs": [
+      "^class_name\\s+(\\w+)",
+      "^(?:static\\s+)?func\\s+(\\w+)",
+      "^signal\\s+(\\w+)",
+      "^(?:const|var|@export\\s+var|@onready\\s+var)\\s+(\\w+)",
+      "^enum\\s+(\\w+)"
+    ],
+    "globalDefs": [
+      "^class_name\\s+(\\w+)"
+    ],
+    "funcs": [
+      "^[ \\t]*(?:static\\s+)?func\\s"
+    ],
+    "decisions": "\\b(?:if|elif|for|while|and|or)\\b",
+    "indent": true,
+    "test": "(?:^|/)tests?/|(?:^|/)test_[^/]*\\.gd$",
+    "disable": "gdlint:\\s*(?:ignore|disable)",
+    "depthOffset": 0
+  },
+  "csharp": {
+    "ext": [
+      ".cs"
+    ],
+    "lineComment": "//",
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "strings": [
+      "\""
+    ],
+    "imports": [
+      "^[ \\t]*using\\s+(?:static\\s+)?([A-Za-z_][\\w.]*)\\s*;"
+    ],
+    "resolver": "pattern",
+    "defs": [
+      "\\b(?:class|struct|interface|enum|record)\\s+([A-Z]\\w*)",
+      "^[ \\t]+(?:(?:public|private|protected|internal|static|virtual|override|async|abstract|sealed)\\s+)+[\\w<>\\[\\],.? ]+\\s+([A-Z]\\w*)\\s*\\("
+    ],
+    "globalDefs": [
+      "\\b(?:class|struct|interface|enum|record)\\s+([A-Z]\\w*)"
+    ],
+    "funcs": [
+      "^[ \\t]+(?:(?:public|private|protected|internal|static|virtual|override|async|abstract|sealed)\\s+)+[\\w<>\\[\\],.? ]+\\s+[A-Z]\\w*\\s*\\("
+    ],
+    "decisions": "\\b(?:if|for|foreach|while|case|catch)\\b|&&|\\|\\||\\?\\?",
+    "test": "(?:^|/)Tests?/|Tests?\\.cs$",
+    "disable": "#pragma\\s+warning\\s+disable|\\[Ignore|SuppressMessage",
+    "depthOffset": 2
+  },
+  "lua": {
+    "ext": [
+      ".lua",
+      ".luau"
+    ],
+    "lineComment": "--",
+    "blockComment": [
+      "--[[",
+      "]]"
+    ],
+    "strings": [
+      "\"",
+      "'"
+    ],
+    "imports": [
+      "\\brequire\\s*\\(\\s*([^)\\n]+?)\\s*\\)",
+      "\\brequire\\s+([\"'][^\"'\\n]+[\"'])"
+    ],
+    "resolver": "lua",
+    "defs": [
+      "^[ \\t]*(?:local\\s+)?function\\s+([\\w.:]+)",
+      "^local\\s+(\\w+)\\s*=",
+      "^(\\w+)\\s*=\\s*\\{"
+    ],
+    "funcs": [
+      "\\bfunction\\b"
+    ],
+    "decisions": "\\b(?:if|elseif|for|while|repeat|and|or)\\b",
+    "indent": true,
+    "test": "\\.spec\\.luau?$|(?:^|/)tests?/",
+    "disable": "selene:\\s*allow|luacheck:\\s*ignore",
+    "depthOffset": 0
+  },
+  "rust": {
+    "ext": [
+      ".rs"
+    ],
+    "lineComment": "//",
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "strings": [
+      "\""
+    ],
+    "imports": [
+      "^[ \\t]*use\\s+([\\w:]+)"
+    ],
+    "resolver": "pattern",
+    "defs": [
+      "^[ \\t]*(?:pub(?:\\([^)]*\\))?\\s+)?(?:async\\s+)?fn\\s+(\\w+)",
+      "^[ \\t]*(?:pub(?:\\([^)]*\\))?\\s+)?(?:struct|enum|trait|type|mod)\\s+(\\w+)"
+    ],
+    "funcs": [
+      "^[ \\t]*(?:pub(?:\\([^)]*\\))?\\s+)?(?:async\\s+)?fn\\s"
+    ],
+    "decisions": "\\b(?:if|for|while|loop|match)\\b|&&|\\|\\||=>",
+    "test": "(?:^|/)tests/",
+    "disable": "#\\[allow\\(|#\\[ignore\\]",
+    "depthOffset": 1
+  },
+  "java": {
+    "ext": [
+      ".java",
+      ".kt"
+    ],
+    "lineComment": "//",
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "strings": [
+      "\""
+    ],
+    "imports": [
+      "^[ \\t]*import\\s+(?:static\\s+)?([\\w.]+)"
+    ],
+    "resolver": "pattern",
+    "defs": [
+      "\\b(?:class|interface|enum|record|object)\\s+([A-Z]\\w*)"
+    ],
+    "globalDefs": [
+      "\\b(?:class|interface|enum|record|object)\\s+([A-Z]\\w*)"
+    ],
+    "funcs": [
+      "^[ \\t]+(?:(?:public|private|protected|static|final|abstract|override|suspend)\\s+)*(?:fun\\s+\\w+|[\\w<>\\[\\],.? ]+\\s+[a-z]\\w*)\\s*\\([^;]*$"
+    ],
+    "decisions": "\\b(?:if|for|while|case|catch|when)\\b|&&|\\|\\|",
+    "test": "(?:^|/)src/test/|Tests?\\.(?:java|kt)$",
+    "disable": "@Suppress|@Ignore|@Disabled",
+    "depthOffset": 1
+  },
+  "cpp": {
+    "ext": [
+      ".c",
+      ".h",
+      ".cpp",
+      ".hpp",
+      ".cc"
+    ],
+    "lineComment": "//",
+    "blockComment": [
+      "/*",
+      "*/"
+    ],
+    "strings": [
+      "\""
+    ],
+    "imports": [
+      "^[ \\t]*#\\s*include\\s*\"([^\"]+)\""
+    ],
+    "resolver": "relative",
+    "resolveExt": [
+      ""
+    ],
+    "defs": [
+      "\\b(?:class|struct|enum)\\s+([A-Za-z_]\\w*)"
+    ],
+    "funcs": [
+      "^[A-Za-z_][\\w:<>*& ]*\\s+[A-Za-z_][\\w:]*\\s*\\([^;]*$"
+    ],
+    "decisions": "\\b(?:if|for|while|case|catch)\\b|&&|\\|\\|",
+    "test": "(?:^|/)tests?/",
+    "disable": "NOLINT",
+    "depthOffset": 1
+  }
+}

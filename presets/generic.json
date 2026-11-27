@@ -1,0 +1,16 @@
+{
+  "id": "generic",
+  "label": "Tout autre projet : contrôles universels seulement, commandes et couches à renseigner",
+  "kit": null,
+  "stack": {
+    "languages": [],
+    "layers": {},
+    "commands": {},
+    "install": "",
+    "toolchains": []
+  },
+  "note": "Renseigner dans project.config.json : stacks[].languages, stacks[].commands (lint, lintFiles, types, tests, security) et, si voulu, stacks[].layers.",
+  "adopt": {
+    "configFiles": []
+  }
+}

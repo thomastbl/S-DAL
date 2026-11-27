@@ -1,0 +1,33 @@
+# État local des hooks : traces brutes de session, compteurs, cache d'index, journaux des contrôles
+.claude/state/
+.claude/settings.local.json
+CLAUDE.local.md
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Dépendances et builds
+node_modules/
+dist/
+build/
+coverage/
+bin/
+obj/
+*.log
+__pycache__/
+.venv/
+.mypy_cache/
+.ruff_cache/
+.pytest_cache/
+*.egg-info/
+
+# Godot
+.godot/
+
+# Unity
+/Library/
+/Temp/
+/Logs/
+/UserSettings/

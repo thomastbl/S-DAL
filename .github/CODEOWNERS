@@ -1,0 +1,15 @@
+# Les fichiers de gouvernance exigent la revue du propriétaire du dépôt (activer « Require review from Code
+# Owners » dans la protection de branche, si tu ne travailles pas seul). Remplacer @OWNER par ton identifiant.
+/project.config.json    @OWNER
+/CLAUDE.md              @OWNER
+/AGENTS.md              @OWNER
+/.mcp.json              @OWNER
+/docs/architecture.md   @OWNER
+/docs/quality/          @OWNER
+/checks/                @OWNER
+/tools/                 @OWNER
+/scripts/               @OWNER
+/presets/               @OWNER
+/.claude/               @OWNER
+/.github/               @OWNER
+/.githooks/             @OWNER

@@ -1,0 +1,104 @@
+{
+  "id": "api-go",
+  "label": "API ou service en Go (architecture en couches)",
+  "kit": "api-go",
+  "stack": {
+    "languages": [
+      "go"
+    ],
+    "layers": {
+      "domain": {
+        "paths": [
+          "internal/domain"
+        ],
+        "description": "Entités, règles métier pures, types. Aucun framework, aucune entrée/sortie.",
+        "mayImport": []
+      },
+      "application": {
+        "paths": [
+          "internal/application"
+        ],
+        "description": "Cas d'usage et ports (interfaces) vers l'extérieur.",
+        "mayImport": [
+          "domain"
+        ]
+      },
+      "infrastructure": {
+        "paths": [
+          "internal/infrastructure"
+        ],
+        "description": "Implémentations des ports : base de données, HTTP, fichiers, API externes.",
+        "mayImport": [
+          "application",
+          "domain"
+        ]
+      },
+      "presentation": {
+        "paths": [
+          "internal/presentation"
+        ],
+        "description": "Interface, contrôleurs HTTP, ligne de commande.",
+        "mayImport": [
+          "application",
+          "domain"
+        ]
+      }
+    },
+    "composition": [
+      "cmd/**"
+    ],
+    "commands": {
+      "lint": "golangci-lint run ./...",
+      "lintFiles": "test -z \"$(gofmt -l {files})\" && go vet {dirs}",
+      "types": "go build ./...",
+      "tests": "go test ./...",
+      "security": "govulncheck ./..."
+    },
+    "install": "golangci-lint v2 (https://golangci-lint.run) ; go install golang.org/x/vuln/cmd/govulncheck@latest",
+    "ciInstall": "go install golang.org/x/vuln/cmd/govulncheck@latest",
+    "toolchains": [
+      "go",
+      "golangci-lint"
+    ],
+    "source": [
+      "cmd",
+      "internal"
+    ]
+  },
+  "conventions": {
+    "paths": [
+      "**/*.go"
+    ],
+    "lines": [
+      "Les erreurs sont enveloppées avec `%w` et comparées avec `errors.Is` / `errors.As`.",
+      "`context.Context` est le premier paramètre de toute fonction qui fait une entrée/sortie.",
+      "Pas de variable globale modifiable ; les dépendances passent par des interfaces déclarées côté appelant.",
+      "Tests en table, dans le paquet `_test`, sans dépendre de l'ordre d'exécution."
+    ]
+  },
+  "protect": [
+    ".golangci.yml"
+  ],
+  "adopt": {
+    "configFiles": [
+      ".golangci.yml"
+    ],
+    "requires": {
+      "lint": [
+        "go.mod"
+      ],
+      "lintFiles": [
+        "go.mod"
+      ],
+      "types": [
+        "go.mod"
+      ],
+      "tests": [
+        "go.mod"
+      ],
+      "security": [
+        "go.mod"
+      ]
+    }
+  }
+}

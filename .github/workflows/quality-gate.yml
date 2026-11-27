@@ -1,0 +1,76 @@
+# Porte de qualité indépendante : tourne hors de l'agent, reconstruit son propre contexte, applique des critères que
+# l'agent ne peut pas modifier, et bloque la fusion (à déclarer « required » dans la protection de branche).
+# Elle s'adapte au type de projet : les chaînes d'outils et les commandes viennent de project.config.json.
+name: Porte de qualité
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quality-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: Porte de qualité
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Lire la configuration du projet
+        id: cfg
+        run: |
+          node -e '
+            const c = require("./project.config.json");
+            const tools = new Set(c.stacks.flatMap((s) => s.toolchains || []));
+            for (const t of ["go", "python", "golangci-lint", "dotnet"]) console.log(`${t.replace("-", "_")}=${tools.has(t)}`);
+          ' >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-go@v5
+        if: steps.cfg.outputs.go == 'true'
+        with:
+          go-version: stable
+
+      - name: golangci-lint
+        if: steps.cfg.outputs.golangci_lint == 'true'
+        run: curl -sSfL https://raw.githubusercontent.com/golangci/golangci-lint/HEAD/install.sh | sh -s -- -b "$(go env GOPATH)/bin" v2.5.0
+
+      - uses: actions/setup-python@v5
+        if: steps.cfg.outputs.python == 'true'
+        with:
+          python-version: '3.12'
+
+      - uses: actions/setup-dotnet@v4
+        if: steps.cfg.outputs.dotnet == 'true'
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Installer les dépendances de chaque pile
+        run: |
+          node -e '
+            const { execSync } = require("node:child_process");
+            const c = require("./project.config.json");
+            for (const s of c.stacks) {
+              if (!s.ciInstall) continue;
+              console.log(`::group::${s.name} — ${s.ciInstall}`);
+              execSync(s.ciInstall, { cwd: s.path || ".", stdio: "inherit", shell: "/bin/bash" });
+              console.log("::endgroup::");
+            }
+          '
+
+      - name: Contrôles déterministes
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: node checks/run.mjs

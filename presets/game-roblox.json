@@ -1,0 +1,91 @@
+{
+  "id": "game-roblox",
+  "label": "Jeu Roblox en Luau (structure Rojo : shared / server / client)",
+  "kit": "game-roblox",
+  "stack": {
+    "languages": [
+      "lua"
+    ],
+    "layers": {
+      "shared": {
+        "paths": [
+          "src/shared"
+        ],
+        "description": "Règles et données communes au serveur et au client. Aucun service propre à l'un des deux.",
+        "mayImport": [],
+        "importPatterns": [
+          "ReplicatedStorage",
+          "\\bShared\\b"
+        ]
+      },
+      "server": {
+        "paths": [
+          "src/server"
+        ],
+        "description": "Logique faisant autorité : économie, sauvegarde, validation des actions.",
+        "mayImport": [
+          "shared"
+        ],
+        "importPatterns": [
+          "ServerScriptService",
+          "ServerStorage"
+        ]
+      },
+      "client": {
+        "paths": [
+          "src/client"
+        ],
+        "description": "Interface, entrées, effets. Ne fait jamais autorité.",
+        "mayImport": [
+          "shared"
+        ],
+        "importPatterns": [
+          "StarterPlayer",
+          "StarterGui",
+          "PlayerScripts"
+        ]
+      }
+    },
+    "commands": {
+      "lint": "selene src && stylua --check src",
+      "lintFiles": "selene {files}"
+    },
+    "install": "selene et stylua (via aftman ou cargo)",
+    "toolchains": [],
+    "source": [
+      "src"
+    ]
+  },
+  "note": "Tests : ajouter TestEZ ou Jest-Lua, puis renseigner stacks[].commands.tests.",
+  "conventions": {
+    "paths": [
+      "**/*.luau",
+      "**/*.lua"
+    ],
+    "lines": [
+      "Le serveur fait autorité : toute demande d'un client (RemoteEvent, RemoteFunction) est validée côté serveur.",
+      "Le client n'écrit jamais de donnée persistante et ne décide jamais d'une récompense.",
+      "Le code commun vit dans `src/shared` sous forme de ModuleScripts sans état global.",
+      "`--!strict` en tête de chaque fichier ; pas de `wait()` : utiliser `task.wait`.",
+      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain."
+    ]
+  },
+  "protect": [
+    "selene.toml",
+    "stylua.toml"
+  ],
+  "adopt": {
+    "configFiles": [
+      "selene.toml",
+      "stylua.toml"
+    ],
+    "requires": {
+      "lint": [
+        "src"
+      ],
+      "lintFiles": [
+        "src"
+      ]
+    }
+  }
+}

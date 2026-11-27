@@ -1,0 +1,94 @@
+{
+  "id": "game-godot",
+  "label": "Jeu Godot 4 en GDScript",
+  "kit": "game-godot",
+  "stack": {
+    "languages": [
+      "gdscript"
+    ],
+    "layers": {
+      "core": {
+        "paths": [
+          "core"
+        ],
+        "description": "Règles du jeu pures et données : aucune scène, aucun nœud, aucune entrée/sortie.",
+        "mayImport": []
+      },
+      "gameplay": {
+        "paths": [
+          "gameplay"
+        ],
+        "description": "Systèmes et cas d'usage du jeu : orchestrent les règles, ignorent l'affichage.",
+        "mayImport": [
+          "core"
+        ]
+      },
+      "services": {
+        "paths": [
+          "services"
+        ],
+        "description": "Sauvegarde, réseau, plateforme, audio bas niveau.",
+        "mayImport": [
+          "gameplay",
+          "core"
+        ]
+      },
+      "ui": {
+        "paths": [
+          "ui"
+        ],
+        "description": "Scènes, HUD, entrées du joueur : affichent l'état et relaient les actions.",
+        "mayImport": [
+          "gameplay",
+          "core"
+        ]
+      }
+    },
+    "composition": [
+      "main.gd"
+    ],
+    "commands": {
+      "lint": "gdlint core gameplay services ui && gdformat --check core gameplay services ui",
+      "lintFiles": "gdlint {files} && gdformat --check {files}"
+    },
+    "install": "pip install \"gdtoolkit==4.*\"",
+    "ciInstall": "pip install \"gdtoolkit==4.*\"",
+    "toolchains": [
+      "python"
+    ]
+  },
+  "note": "Tests : ajouter GUT ou gdUnit4, puis renseigner stacks[].commands.tests dans project.config.json.",
+  "conventions": {
+    "paths": [
+      "**/*.gd",
+      "**/*.tscn"
+    ],
+    "lines": [
+      "GDScript typé (`var x: int`, `-> void`). Les règles du jeu vivent dans `core`, sans nœud ni scène.",
+      "Les signaux remontent l'information (`ui` écoute `gameplay`) ; les appels descendent. Jamais l'inverse.",
+      "Pas de `get_node` ni de chemin absolu vers un autre système : les dépendances sont injectées dans `main.gd`.",
+      "Les scripts se référencent par `preload(\"res://…\")` : c'est ce que le contrôle d'architecture analyse.",
+      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain."
+    ]
+  },
+  "protect": [
+    "gdlintrc"
+  ],
+  "adopt": {
+    "configFiles": [
+      "gdlintrc"
+    ],
+    "commands": {
+      "lint": "gdlint .",
+      "lintFiles": "gdlint {files}"
+    },
+    "requires": {
+      "lint": [
+        "project.godot"
+      ],
+      "lintFiles": [
+        "project.godot"
+      ]
+    }
+  }
+}

@@ -1,0 +1,119 @@
+{
+  "id": "web-ts",
+  "label": "Application web ou service Node en TypeScript (architecture en couches)",
+  "kit": "web-ts",
+  "stack": {
+    "languages": [
+      "typescript"
+    ],
+    "layers": {
+      "domain": {
+        "paths": [
+          "src/domain"
+        ],
+        "description": "Entités, règles métier pures, types. Aucun framework, aucune entrée/sortie.",
+        "mayImport": [],
+        "pure": true
+      },
+      "application": {
+        "paths": [
+          "src/application"
+        ],
+        "description": "Cas d'usage et ports (interfaces) vers l'extérieur.",
+        "mayImport": [
+          "domain"
+        ]
+      },
+      "infrastructure": {
+        "paths": [
+          "src/infrastructure"
+        ],
+        "description": "Implémentations des ports : base de données, HTTP, fichiers, API externes.",
+        "mayImport": [
+          "application",
+          "domain"
+        ]
+      },
+      "presentation": {
+        "paths": [
+          "src/presentation"
+        ],
+        "description": "Interface, contrôleurs HTTP, ligne de commande.",
+        "mayImport": [
+          "application",
+          "domain"
+        ]
+      }
+    },
+    "composition": [
+      "src/main.ts"
+    ],
+    "commands": {
+      "lint": "npx --no-install eslint .",
+      "lintFiles": "npx --no-install eslint {files}",
+      "types": "npx --no-install tsc --noEmit -p .",
+      "tests": "npm test --silent",
+      "security": "npm audit --audit-level=high --omit=dev"
+    },
+    "install": "npm install",
+    "ciInstall": "npm ci || npm install",
+    "toolchains": [
+      "node"
+    ],
+    "source": [
+      "src"
+    ]
+  },
+  "conventions": {
+    "paths": [
+      "**/*.ts",
+      "**/*.tsx"
+    ],
+    "lines": [
+      "Types stricts : pas de `any`, pas de `as` pour forcer un type hors des frontières (entrées utilisateur, JSON).",
+      "Une erreur métier est une valeur typée du domaine, pas une chaîne ni une exception générique.",
+      "Les imports relatifs portent l'extension `.ts` ; pas d'import par défaut pour le code du projet.",
+      "Aucune valeur de configuration lue dans une couche interne : elle arrive par la racine de composition."
+    ]
+  },
+  "protect": [
+    "eslint.config.mjs",
+    "tsconfig.json"
+  ],
+  "adopt": {
+    "configFiles": [],
+    "requires": {
+      "lint": [
+        "eslint.config.mjs",
+        "eslint.config.js",
+        "eslint.config.cjs",
+        "eslint.config.ts",
+        ".eslintrc",
+        ".eslintrc.json",
+        ".eslintrc.js",
+        ".eslintrc.cjs",
+        ".eslintrc.yml"
+      ],
+      "lintFiles": [
+        "eslint.config.mjs",
+        "eslint.config.js",
+        "eslint.config.cjs",
+        "eslint.config.ts",
+        ".eslintrc",
+        ".eslintrc.json",
+        ".eslintrc.js",
+        ".eslintrc.cjs",
+        ".eslintrc.yml"
+      ],
+      "types": [
+        "tsconfig.json"
+      ],
+      "security": [
+        "package-lock.json"
+      ]
+    },
+    "requiresScript": {
+      "tests": "test"
+    }
+  }
+}

@@ -1,0 +1,88 @@
+{
+  "id": "game-unity",
+  "label": "Jeu Unity en C# (couches garanties aussi par des assembly definitions)",
+  "kit": "game-unity",
+  "stack": {
+    "languages": [
+      "csharp"
+    ],
+    "layers": {
+      "core": {
+        "paths": [
+          "Assets/Scripts/Core"
+        ],
+        "description": "Règles du jeu pures et données : aucun MonoBehaviour, aucun appel au moteur.",
+        "mayImport": [],
+        "importPatterns": [
+          "\\.Core(\\.|$)"
+        ]
+      },
+      "gameplay": {
+        "paths": [
+          "Assets/Scripts/Gameplay"
+        ],
+        "description": "Systèmes et cas d'usage du jeu.",
+        "mayImport": [
+          "core"
+        ],
+        "importPatterns": [
+          "\\.Gameplay(\\.|$)"
+        ]
+      },
+      "services": {
+        "paths": [
+          "Assets/Scripts/Services"
+        ],
+        "description": "Sauvegarde, réseau, plateforme.",
+        "mayImport": [
+          "gameplay",
+          "core"
+        ],
+        "importPatterns": [
+          "\\.Services(\\.|$)"
+        ]
+      },
+      "ui": {
+        "paths": [
+          "Assets/Scripts/UI"
+        ],
+        "description": "MonoBehaviours d'affichage, HUD, entrées.",
+        "mayImport": [
+          "gameplay",
+          "core"
+        ],
+        "importPatterns": [
+          "\\.UI(\\.|$)"
+        ]
+      }
+    },
+    "composition": [
+      "Assets/Scripts/Bootstrap.cs"
+    ],
+    "commands": {},
+    "install": "",
+    "toolchains": [],
+    "source": [
+      "Assets/Scripts"
+    ]
+  },
+  "note": "Lint et tests : renseigner stacks[].commands (par exemple « dotnet format --verify-no-changes » et la ligne de commande Unity -runTests) une fois le projet ouvert dans Unity.",
+  "conventions": {
+    "paths": [
+      "**/*.cs"
+    ],
+    "lines": [
+      "Pas de logique de jeu dans un `MonoBehaviour` : il délègue à `Core` / `Gameplay`, testables sans le moteur.",
+      "Pas de `FindObjectOfType`, `GameObject.Find` ni singleton global : les dépendances sont câblées dans `Bootstrap`.",
+      "Les données de réglage sont des `ScriptableObject` ; aucune valeur d'équilibrage écrite en dur.",
+      "Chaque couche a son assembly definition : une dépendance interdite ne compile pas.",
+      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain."
+    ]
+  },
+  "protect": [
+    "**/*.asmdef"
+  ],
+  "adopt": {
+    "configFiles": []
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Game.UI",
+  "rootNamespace": "Game.UI",
+  "references": ["Game.Gameplay", "Game.Core"],
+  "autoReferenced": true,
+  "noEngineReferences": false
+}

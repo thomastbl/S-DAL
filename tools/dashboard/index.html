@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <div id="pairing" class="pairing" hidden>
+    <form id="pair-form" class="pair-card">
+      <h1>Tableau de bord</h1>
+      <p>Saisis le code à six chiffres affiché dans le terminal où tu as lancé <code>node tools/dashboard.mjs</code>.</p>
+      <label for="code">Code d'appairage</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" required>
+      <button type="submit">Ouvrir le tableau de bord</button>
+      <p id="pair-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="app" class="app" hidden>
+    <nav class="rail" aria-label="Sections">
+      <div class="rail-head">
+        <strong id="project-name"></strong>
+        <span id="project-type"></span>
+      </div>
+      <div id="tabs" class="tabs"></div>
+      <div id="rail-foot" class="rail-foot"></div>
+    </nav>
+    <main id="view" class="view" tabindex="-1"></main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/guide.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>

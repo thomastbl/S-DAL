@@ -1,0 +1,7 @@
+; Fichier minimal : ouvrir le dossier dans Godot 4 pour le compléter.
+config_version=5
+
+[application]
+
+config/name="Mon projet"
+config/features=PackedStringArray("4.4")

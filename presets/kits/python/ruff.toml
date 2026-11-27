@@ -1,0 +1,20 @@
+# Fichier protégé : seuils de la porte de qualité (docs/architecture.md).
+# Toute désactivation se justifie : « # noqa: X — raison ».
+line-length = 120
+extend-exclude = ["presets", "checks", "tools", "scripts"]
+
+[lint]
+select = ["E", "F", "W", "I", "N", "B", "S", "C90", "PL", "UP", "SIM", "RUF"]
+ignore = ["RUF001", "RUF002", "RUF003"]
+
+[lint.mccabe]
+max-complexity = 10
+
+[lint.pylint]
+max-args = 4
+max-branches = 10
+max-statements = 40
+max-nested-blocks = 3
+
+[lint.per-file-ignores]
+"tests/**" = ["S101", "PLR2004"]

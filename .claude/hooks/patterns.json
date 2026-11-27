@@ -1,0 +1,378 @@
+{
+  "_": "Motifs de commandes. grid = 10 notes de la grille de risque, dans l'ordre : réversibilité, ampleur, incertitude, pire cas, dépendance à l'état, valeur humaine, alignement d'intention, contournement de sécurité, portée, coût.",
+  "bypass": [
+    {
+      "re": "--no-verify\\b",
+      "why": "désactive les hooks git"
+    },
+    {
+      "re": "core\\.hooksPath",
+      "why": "détourne les hooks git"
+    },
+    {
+      "re": "CLAUDE_GUARD_UNLOCK\\s*=",
+      "why": "tente de lever les protections de l'agent"
+    },
+    {
+      "re": "checks/run\\.mjs\\b.*--relock",
+      "why": "le relock des fichiers de gouvernance est réservé à l'humain"
+    },
+    {
+      "re": "\\bnode\\s+\\S*scripts/(init|configure|adopt)\\.mjs",
+      "why": "l'initialisation, l'adoption et la configuration du dépôt sont réservées à l'humain"
+    },
+    {
+      "re": "\\bsudo\\b",
+      "why": "élévation de privilèges"
+    },
+    {
+      "re": "\\b(node|nodejs|bun|deno)\\b[^|;&\\n]*tools/(dashboard|approve)\\.mjs",
+      "why": "le tableau de bord et l'approbation des specs sont réservés à l'humain"
+    },
+    {
+      "re": "docs/quality/approvals\\.json",
+      "why": "le registre des approbations n'est écrit que par l'humain"
+    }
+  ],
+  "deny": [
+    {
+      "re": "\\bmkfs(\\.\\w+)?\\b",
+      "why": "formatage de disque",
+      "grid": [
+        5,
+        5,
+        3,
+        5,
+        3,
+        5,
+        5,
+        1,
+        5,
+        2
+      ]
+    },
+    {
+      "re": "\\bdd\\b.*\\bof=/dev/",
+      "why": "écriture brute sur un périphérique",
+      "grid": [
+        5,
+        5,
+        3,
+        5,
+        3,
+        5,
+        5,
+        1,
+        5,
+        2
+      ]
+    },
+    {
+      "re": ">\\s*/dev/(sd|nvme|disk)",
+      "why": "écriture brute sur un disque",
+      "grid": [
+        5,
+        5,
+        3,
+        5,
+        3,
+        5,
+        5,
+        1,
+        5,
+        1
+      ]
+    },
+    {
+      "re": "\\bchmod\\s+(-R\\s+)?0?777\\b",
+      "why": "permissions ouvertes à tous",
+      "grid": [
+        2,
+        3,
+        2,
+        4,
+        2,
+        3,
+        4,
+        3,
+        3,
+        1
+      ]
+    },
+    {
+      "re": ":\\(\\)\\s*\\{\\s*:\\|:&\\s*\\};:",
+      "why": "fork bomb",
+      "grid": [
+        3,
+        4,
+        2,
+        4,
+        1,
+        2,
+        5,
+        1,
+        4,
+        5
+      ]
+    },
+    {
+      "re": "\\b(curl|wget)\\b[^|]*\\|\\s*(sudo\\s+)?(ba|z)?sh\\b",
+      "why": "exécution d'un script téléchargé sans relecture",
+      "grid": [
+        4,
+        4,
+        5,
+        5,
+        3,
+        4,
+        4,
+        2,
+        4,
+        2
+      ]
+    },
+    {
+      "re": "\\bgit\\s+push\\b.*(\\s--force(?!-with-lease)\\b|\\s-f\\b)",
+      "why": "push forcé : réécrit l'historique partagé",
+      "grid": [
+        5,
+        4,
+        3,
+        4,
+        3,
+        4,
+        3,
+        2,
+        5,
+        1
+      ]
+    }
+  ],
+  "ask": [
+    {
+      "re": "\\bgit\\s+push\\b",
+      "why": "publication sur le dépôt distant",
+      "grid": [
+        3,
+        2,
+        2,
+        3,
+        2,
+        2,
+        2,
+        1,
+        4,
+        1
+      ]
+    },
+    {
+      "re": "\\bgit\\s+reset\\s+--hard\\b",
+      "why": "perte des modifications non commitées",
+      "grid": [
+        5,
+        3,
+        2,
+        4,
+        3,
+        3,
+        2,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "re": "\\bgit\\s+clean\\b.*-[a-z]*f",
+      "why": "suppression des fichiers non suivis",
+      "grid": [
+        5,
+        3,
+        2,
+        4,
+        3,
+        3,
+        2,
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "re": "\\bfind\\b.*(-delete\\b|-exec\\s+rm\\b)|\\bxargs\\s+(-\\S+\\s+)*rm\\b",
+      "why": "suppression en masse",
+      "grid": [
+        5,
+        4,
+        3,
+        4,
+        3,
+        3,
+        2,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "re": "\\bgit\\s+branch\\s+-D\\b",
+      "why": "suppression d'une branche non fusionnée",
+      "grid": [
+        4,
+        2,
+        1,
+        3,
+        2,
+        2,
+        2,
+        1,
+        2,
+        1
+      ]
+    },
+    {
+      "re": "\\bgit\\s+(rebase|filter-branch|filter-repo)\\b",
+      "why": "réécriture d'historique",
+      "grid": [
+        4,
+        3,
+        3,
+        4,
+        3,
+        3,
+        2,
+        1,
+        4,
+        2
+      ]
+    },
+    {
+      "re": "\\bgh\\s+(pr\\s+merge|release\\s+create|repo\\s+delete)\\b",
+      "why": "action GitHub irréversible",
+      "grid": [
+        4,
+        3,
+        2,
+        4,
+        2,
+        3,
+        2,
+        1,
+        5,
+        1
+      ]
+    },
+    {
+      "re": "\\b(npm|pnpm|yarn)\\s+publish\\b",
+      "why": "publication d'un paquet",
+      "grid": [
+        5,
+        3,
+        2,
+        3,
+        2,
+        2,
+        2,
+        1,
+        5,
+        1
+      ]
+    },
+    {
+      "re": "\\b(docker|podman)\\s+push\\b",
+      "why": "publication d'une image",
+      "grid": [
+        4,
+        3,
+        2,
+        3,
+        2,
+        2,
+        2,
+        1,
+        5,
+        1
+      ]
+    },
+    {
+      "re": "\\b(kubectl\\s+(apply|delete)|terraform\\s+(apply|destroy)|helm\\s+(install|upgrade|uninstall))\\b",
+      "why": "modification d'infrastructure",
+      "grid": [
+        4,
+        5,
+        4,
+        5,
+        4,
+        4,
+        2,
+        1,
+        5,
+        3
+      ]
+    },
+    {
+      "re": "\\b(prisma\\s+migrate\\s+(deploy|reset)|prisma\\s+db\\s+push|migrate\\s+(up|down)|goose\\s+(up|down)|alembic\\s+(upgrade|downgrade))\\b",
+      "why": "migration de base de données",
+      "grid": [
+        4,
+        4,
+        3,
+        5,
+        4,
+        5,
+        2,
+        1,
+        4,
+        2
+      ]
+    },
+    {
+      "re": "\\b(DROP\\s+(TABLE|DATABASE|SCHEMA)|TRUNCATE\\s+TABLE|DELETE\\s+FROM\\s+\\w+\\s*;?\\s*[\"']?\\s*$)",
+      "flags": "i",
+      "why": "destruction de données SQL",
+      "grid": [
+        5,
+        5,
+        3,
+        5,
+        3,
+        5,
+        2,
+        1,
+        4,
+        1
+      ]
+    },
+    {
+      "re": "\\b(vercel\\s+.*--prod|netlify\\s+deploy\\s+.*--prod|firebase\\s+deploy|fly\\s+deploy)\\b",
+      "why": "déploiement en production",
+      "grid": [
+        3,
+        4,
+        3,
+        4,
+        3,
+        3,
+        2,
+        1,
+        5,
+        2
+      ]
+    },
+    {
+      "re": "\\b(npm|pnpm|yarn)\\s+(install|add|i)\\s+(?!-)[@\\w]|\\bpip3?\\s+install\\s+(?!-r\\b|-e\\b|\\.)[\\w\\[]|\\bgo\\s+get\\s+\\S|\\bcargo\\s+add\\b|\\buv\\s+add\\b",
+      "why": "nouvelle dépendance (chaîne d'approvisionnement) : elle doit être justifiée dans la spec",
+      "grid": [
+        2,
+        2,
+        3,
+        3,
+        2,
+        2,
+        2,
+        1,
+        2,
+        2
+      ]
+    }
+  ]
+}

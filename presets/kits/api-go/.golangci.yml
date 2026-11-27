@@ -1,0 +1,39 @@
+# Fichier protégé : seuils de la porte de qualité (docs/architecture.md). Format golangci-lint v2.
+version: "2"
+
+linters:
+  default: standard
+  enable:
+    - gocyclo
+    - gocognit
+    - nestif
+    - funlen
+    - dupl
+    - goconst
+    - nolintlint
+    - errorlint
+    - gosec
+  settings:
+    gocyclo:
+      min-complexity: 10
+    gocognit:
+      min-complexity: 15
+    nestif:
+      min-complexity: 4
+    funlen:
+      lines: 60
+      statements: 40
+    dupl:
+      threshold: 100
+    nolintlint:
+      # Toute désactivation doit nommer le linter et se justifier : //nolint:gosec // raison
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      - path: _test\.go
+        linters: [funlen, dupl, goconst]
+
+formatters:
+  enable:
+    - gofmt

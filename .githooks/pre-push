@@ -1,0 +1,3 @@
+#!/bin/sh
+# Validation locale complète avant publication.
+exec node checks/run.mjs

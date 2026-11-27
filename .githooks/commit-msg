@@ -1,0 +1,11 @@
+#!/bin/sh
+# Convention de message : « SPEC-NNNN: verbe quoi » (ou chore:, docs:, ci:, build:).
+exec node -e '
+const fs = require("fs");
+const cfg = JSON.parse(fs.readFileSync("project.config.json", "utf8"));
+const first = fs.readFileSync(process.argv[1], "utf8").split("\n")[0];
+if (/^(Merge|Revert|fixup!|squash!) /.test(first) || !cfg.git || !cfg.git.commitPattern) process.exit(0);
+if (new RegExp(cfg.git.commitPattern).test(first)) process.exit(0);
+console.error("Message de commit hors convention : « " + first + " »\nAttendu : « SPEC-NNNN: verbe quoi » (ou chore:, docs:, ci:, build:).");
+process.exit(cfg.gate && cfg.gate.mode === "enforce" ? 1 : 0);
+' "$1"

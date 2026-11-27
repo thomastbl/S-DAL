@@ -1,0 +1,3 @@
+#!/bin/sh
+# Validation locale : mêmes contrôles que l'agent et la CI, version rapide (sans tests ni duplication).
+exec node checks/run.mjs --changed --fast

@@ -1,0 +1,198 @@
+{
+  "project": {
+    "name": "mon-projet",
+    "type": null
+  },
+  "gate": {
+    "mode": "warn",
+    "checks": {
+      "integrity": "error",
+      "config": "error",
+      "context-budget": "error",
+      "memory": "error",
+      "prompts": "error",
+      "skills-audit": "error",
+      "conformite": "warn",
+      "spec-link": "warn",
+      "spec-approval": "error",
+      "spec-coverage": "warn",
+      "review": "warn",
+      "diff-size": "warn",
+      "architecture": "error",
+      "readability": "warn",
+      "duplication": "warn",
+      "secrets": "error",
+      "custom-rules": "error",
+      "lint": "error",
+      "types": "error",
+      "tests": "error",
+      "security": "warn",
+      "perf": "warn"
+    }
+  },
+  "limits": {
+    "level1Lines": 200,
+    "knowledgeFileLines": 300,
+    "knowledgeMaxFiles": 15,
+    "duplicationPercent": 3,
+    "diffLines": 400,
+    "fanOutMax": 15,
+    "testSeconds": 300
+  },
+  "readability": {
+    "lineLengthMax": 120,
+    "idsPerLineMax": 20,
+    "idLenAvgMin": 4,
+    "idLenMax": 40,
+    "nestingMax": 4,
+    "complexityMax": 12,
+    "complexityAvgMax": 6,
+    "controlDensityMax": 0.35,
+    "commentDensityMax": 0.5,
+    "fileLinesMax": 400
+  },
+  "stacks": [],
+  "approval": {
+    "level": "semi-auto",
+    "allow": [
+      "git status",
+      "git diff",
+      "git log",
+      "git show",
+      "git branch",
+      "git add",
+      "git switch -c",
+      "git checkout -b",
+      "node checks/run.mjs",
+      "node tools/ctx.mjs",
+      "node tools/trace.mjs",
+      "node tools/risk.mjs",
+      "node tools/specs.mjs",
+      "ls",
+      "pwd",
+      "cat",
+      "head",
+      "tail",
+      "wc",
+      "grep",
+      "rg",
+      "find",
+      "tree"
+    ],
+    "ask": [],
+    "deny": []
+  },
+  "risk": {
+    "threshold": 3,
+    "anyCriterionAt": 5,
+    "cumulativeAlert": 5
+  },
+  "reminders": {
+    "cooldown": 8,
+    "periodicPrompts": 8,
+    "disabled": [],
+    "thresholds": {
+      "exploration": 5,
+      "failures": 2,
+      "repeat": 3,
+      "thrash": 6,
+      "editsSinceCheck": 12,
+      "editsSinceSpec": 15,
+      "editsSinceCommit": 25,
+      "sourceEditsWithoutTest": 3,
+      "bigOutputChars": 20000,
+      "outputBudgetChars": 600000
+    }
+  },
+  "context": {
+    "bashOutputMaxChars": 12000,
+    "bashDefaultTimeoutMs": 120000,
+    "bashMaxTimeoutMs": 600000,
+    "readMaxLines": 800,
+    "mcpMaxOutputTokens": 8000,
+    "mapBudgetChars": 6000
+  },
+  "roles": {
+    "planner": {
+      "model": "inherit"
+    },
+    "tester": {
+      "enabled": true,
+      "model": "inherit"
+    },
+    "reviewer": {
+      "model": "opus",
+      "minScore": 70
+    },
+    "guardian": {
+      "enabled": true,
+      "model": null,
+      "patterns": [
+        "Bash(rm *)",
+        "Bash(git push *)",
+        "Bash(git reset *)",
+        "Bash(git clean *)",
+        "Bash(curl *)",
+        "Bash(wget *)",
+        "Bash(npm publish *)",
+        "Bash(docker *)",
+        "Bash(kubectl *)",
+        "Bash(terraform *)",
+        "Bash(psql *)",
+        "Bash(mysql *)"
+      ]
+    }
+  },
+  "git": {
+    "protectedBranches": [
+      "main",
+      "master"
+    ],
+    "branchPattern": "^spec/SPEC-\\d{4,}",
+    "commitPattern": "^(SPEC-\\d{4,}|chore|docs|ci|build)(\\(.+\\))?: .+"
+  },
+  "memory": {
+    "triggers": []
+  },
+  "skills": {
+    "allowedTools": [
+      "Read",
+      "Grep",
+      "Glob",
+      "Edit",
+      "Write",
+      "Bash",
+      "Agent",
+      "Skill"
+    ]
+  },
+  "rules": [],
+  "ci": {
+    "codeql": false,
+    "aiReview": false
+  },
+  "languages": {},
+  "protectedPaths": [
+    "project.config.json",
+    "CLAUDE.md",
+    "AGENTS.md",
+    ".mcp.json",
+    "docs/architecture.md",
+    "docs/CONFORMITE.md",
+    "docs/quality/",
+    "checks/",
+    "tools/",
+    "scripts/",
+    "presets/",
+    ".claude/",
+    ".github/",
+    ".githooks/"
+  ],
+  "specs": {
+    "keepClosed": 20
+  },
+  "dashboard": {
+    "port": 4777,
+    "idleMinutes": 60
+  }
+}

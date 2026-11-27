@@ -1,0 +1,107 @@
+{
+  "id": "python",
+  "label": "Service, outil ou programme IA en Python (architecture en couches)",
+  "kit": "python",
+  "stack": {
+    "languages": [
+      "python"
+    ],
+    "layers": {
+      "domain": {
+        "paths": [
+          "src/app/domain"
+        ],
+        "description": "Entités, règles métier pures, types. Aucun framework, aucune entrée/sortie.",
+        "mayImport": [],
+        "pure": true,
+        "allowExternal": "^(__future__|abc|collections|dataclasses|datetime|decimal|enum|functools|itertools|math|re|typing|uuid)(\\.|$)"
+      },
+      "application": {
+        "paths": [
+          "src/app/application"
+        ],
+        "description": "Cas d'usage et ports (interfaces) vers l'extérieur.",
+        "mayImport": [
+          "domain"
+        ]
+      },
+      "infrastructure": {
+        "paths": [
+          "src/app/infrastructure"
+        ],
+        "description": "Implémentations des ports : base de données, HTTP, fichiers, API externes.",
+        "mayImport": [
+          "application",
+          "domain"
+        ]
+      },
+      "presentation": {
+        "paths": [
+          "src/app/presentation"
+        ],
+        "description": "Interface, contrôleurs HTTP, ligne de commande.",
+        "mayImport": [
+          "application",
+          "domain"
+        ]
+      }
+    },
+    "composition": [
+      "src/app/main.py",
+      "src/app/__init__.py"
+    ],
+    "sourceRoots": [
+      "src"
+    ],
+    "commands": {
+      "lint": "ruff check . && ruff format --check .",
+      "lintFiles": "ruff check {files}",
+      "types": "mypy src",
+      "tests": "pytest -q",
+      "security": "pip-audit"
+    },
+    "install": "pip install ruff mypy pytest pip-audit",
+    "ciInstall": "pip install ruff mypy pytest pip-audit && pip install -e .",
+    "toolchains": [
+      "python"
+    ],
+    "source": [
+      "src",
+      "tests"
+    ]
+  },
+  "conventions": {
+    "paths": [
+      "**/*.py"
+    ],
+    "lines": [
+      "Annotations de types partout (mypy strict). Les objets du domaine sont des dataclasses gelées.",
+      "Une erreur métier est une exception typée du domaine ; jamais `except Exception` sans relancer.",
+      "Imports absolus depuis le paquet (`app.…`) ; aucun effet de bord à l'import.",
+      "Les appels à un LLM passent par un port de `application` et un gabarit de `prompts/`, jamais en dur."
+    ]
+  },
+  "protect": [
+    "ruff.toml",
+    "mypy.ini"
+  ],
+  "adopt": {
+    "configFiles": [
+      "ruff.toml",
+      "mypy.ini"
+    ],
+    "requires": {
+      "types": [
+        "src"
+      ],
+      "tests": [
+        "tests",
+        "test"
+      ],
+      "security": [
+        "pyproject.toml",
+        "requirements.txt"
+      ]
+    }
+  }
+}
