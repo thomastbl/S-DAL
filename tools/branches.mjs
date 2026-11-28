@@ -2,7 +2,7 @@
 // branche distante. Ce module les liste, ouvre une branche pour que l'humain approuve sa spec dans le tableau de bord,
 // puis renvoie l'approbation. Réservé à l'humain : seul le tableau de bord l'appelle.
 import { spawnSync } from 'node:child_process';
-import { ROOT, SPEC_DIR, APPROVALS_DIR, frontmatter } from '../checks/lib.mjs';
+import { ROOT, SPEC_DIR, APPROVALS_DIR, ROADMAP_FILE, frontmatter, parseRoadmap } from '../checks/lib.mjs';
 
 const git = (args, { timeout = 20_000 } = {}) => {
   const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', timeout, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -54,6 +54,14 @@ function writeToThread(session, text) {
   if (r.error || r.status === null) return { ok: false, error: 'la commande claude est introuvable ou n\'a pas répondu' };
   if (r.status === 0) return { ok: true, url: parsed?.url ?? `https://claude.ai/code/${session}` };
   return { ok: false, error: parsed?.error ?? lastLines((r.stderr ?? '') || (r.stdout ?? '')) ?? 'refus sans message' };
+}
+
+/** Documents S-DAL écrits par une branche qui ne porte pas de spec : vision, feuille de route, décisions (ADR). */
+const DOC_NAMES = { 'docs/domain/vision.md': 'la vision', [ROADMAP_FILE]: 'la feuille de route' };
+function docsOf(ref, base) {
+  const files = git(['diff', '--name-only', `${base}...${ref}`, '--', 'docs/domain', 'docs/adr', ROADMAP_FILE]).out.split('\n').filter(Boolean);
+  const names = files.map((f) => DOC_NAMES[f] ?? (f.startsWith('docs/adr/') ? `la décision ${(f.match(/ADR-\d{4,}/) ?? ['ADR'])[0]}` : null)).filter(Boolean);
+  return [...new Set(names)];
 }
 
 /** Où en est une branche, et ce que l'humain a à y faire. */
@@ -114,17 +122,35 @@ export function branchesView() {
   view.toSend = { files: pendingFiles, commits: ahead, upstream: upstream.ok ? upstream.out : null };
   if (!base) return { ...view, branches: [] };
   const prs = openPullRequests();
+  const features = {}; let preview = null;
   const refs = git(['for-each-ref', '--sort=-committerdate', '--count=40', '--format=%(refname:short)|%(committerdate:iso8601-strict)|%(authorname)', `refs/remotes/${remote}`]).out.split('\n').filter(Boolean);
   view.branches = refs.map((line) => {
     const [ref, date, author] = line.split('|');
     const name = ref.replace(`${remote}/`, '');
     if (name === 'HEAD' || name === base || ref === remote) return null;
     const specs = specsOf(ref, `${remote}/${base}`);
-    if (!specs.length) return null;
-    const step = stepOf(specs);
+    const docs = specs.length ? [] : docsOf(ref, `${remote}/${base}`);
+    if (!specs.length && !docs.length && !prs[name]) return null;
+    const step = specs.length ? stepOf(specs)
+      : docs.length ? { key: 'fusionner', label: 'à fusionner', you: true, text: `Ce fil a écrit ${docs.join(', ')}. Relis sur sa PR, puis fusionne-la : les autres fils en ont besoin.` }
+        : { key: 'autre', label: 'PR ouverte', you: false, text: 'Cette branche a une PR ouverte, sans spec ni document S-DAL.' };
     const session = sessionOf(ref, `${remote}/${base}`);
-    return { name, ref, date, author, specs, step, waiting: step.you, pr: prs[name] ?? null, thread: session ? `https://claude.ai/code/${session}` : null, current: name === here };
+    // La feuille de route telle que cette branche la voit : elle relie une fonctionnalité à sa spec dès que le fil a poussé.
+    const road = parseRoadmap(git(['show', `${ref}:${ROADMAP_FILE}`]).out || '');
+    for (const f of road) {
+      const sp = f.spec ? specs.find((x) => x.id === f.spec) : null;
+      if (sp && !features[f.id]) features[f.id] = { spec: sp.id, statut: sp.statut, branch: name };
+    }
+    if (road.length && docs.includes('la feuille de route') && !preview) preview = { branch: name, items: road };
+    return { name, ref, date, author, specs, docs, step, waiting: step.you, pr: prs[name] ?? null, thread: session ? `https://claude.ai/code/${session}` : null, current: name === here };
   }).filter(Boolean).sort((a, b) => Number(b.waiting) - Number(a.waiting));   // celles qui t'attendent d'abord
+  view.features = features;        // F3 → { spec, statut, branch } : specs encore sur la branche d'un fil
+  view.roadmapPreview = preview;   // feuille de route écrite par un fil, pas encore fusionnée
+  // Ce projet est-il mené dans Projects ? Les commandes y portent le préfixe du plugin.
+  // Adresse des PR sur GitHub, pour y aller d'un clic quand l'outil gh n'est pas là.
+  const url = git(['remote', 'get-url', remote]).out.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
+  view.pulls = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url) ? `${url}/pulls` : null;
+  view.cloud = view.branches.some((br) => br.thread) || /claude\.ai\/code\/session_/.test(git(['log', '-60', '--format=%B', `${remote}/${base}`]).out);
   return view;
 }
 

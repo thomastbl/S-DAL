@@ -236,10 +236,12 @@ export function nextAdrId({ cfg = loadConfig(), env = process.env, now = new Dat
 /* Feuille de route : la liste de travail écrite par /vision, une ligne « - **F1 — Titre** : phrase (SPEC-NNNN) ». */
 export const ROADMAP_FILE = 'docs/specs/feuille-de-route.md';
 const ROADMAP_LINE = /^(\s*-\s*(?:\[[ xX]\]\s*)?\*\*(F\d+)\s*[—–-]\s*(.+?)\*\*\s*:?\s*(.*?))(?:\s*\((SPEC-\d{4,})\))?\s*$/;
+/** Les lignes d'une feuille de route, à partir de son texte (celui du dossier, ou celui d'une branche distante). */
+export const parseRoadmap = (text) => String(text).split('\n').map((line) => line.match(ROADMAP_LINE)).filter(Boolean)
+  .map((m) => ({ id: m[2], titre: m[3].trim(), texte: m[4].trim(), spec: m[5] ?? null }));
 export function roadmap() {
   if (!exists(ROADMAP_FILE)) return [];
-  return read(ROADMAP_FILE).split('\n').map((line) => line.match(ROADMAP_LINE)).filter(Boolean)
-    .map((m) => ({ id: m[2], titre: m[3].trim(), texte: m[4].trim(), spec: m[5] ?? null }));
+  return parseRoadmap(read(ROADMAP_FILE));
 }
 /** Relie une ligne de la feuille de route à sa spec. */
 export function linkRoadmap(featureId, specId) {

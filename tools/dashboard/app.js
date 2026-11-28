@@ -237,10 +237,17 @@
   }
 
   /** Par quoi commencer quand aucune spec n'attend : la prochaine ligne de la feuille de route, ou /vision. */
-  const nextFeature = () => state.roadmap.find((f) => !f.spec) ?? null;
+  /** La feuille de route, complétée par ce que les branches des fils cloud en disent (spec déjà écrite mais pas encore fusionnée). */
+  const cmd = (name) => `/${branches?.cloud ? 's-dal:' : ''}${name}`;
+  function roadmapItems() {
+    const local = state.roadmap;
+    const items = local.length ? local : (branches?.roadmapPreview?.items ?? []).map((f) => ({ ...f, spec: null }));
+    return items.map((f) => { const far = !f.spec ? branches?.features?.[f.id] : null; return far ? { ...f, spec: far.spec, statut: far.statut, branch: far.branch } : f; });
+  }
+  const nextFeature = () => roadmapItems().find((f) => !f.spec) ?? null;
   function nextStepHint() {
     const f = nextFeature();
-    if (f) return `Ta feuille de route continue avec ${f.id}, ${lower(f.titre)} : dans Claude Code, lance /spec ${f.id}.`;
+    if (f) return `Ta feuille de route continue avec ${f.id}, ${lower(f.titre)} : dans Claude Code, lance ${cmd('spec')} ${f.id}.`;
     if (!state.vision && !state.roadmap.length) return 'Tu as une idée, mais pas encore de liste de fonctionnalités ? Dans Claude Code, lance /vision suivi de ton idée : l\'agent t\'interroge et propose les premières. Si tu sais déjà ce que tu veux : /spec je veux que…';
     return 'Pour lancer un nouveau travail, décris ton besoin dans Claude Code : /spec je veux que…';
   }
@@ -313,7 +320,7 @@
       if (key === 'fusionner') {
         return [br.pr && b.github === 'prêt'
           ? h('button', { class: 'primary', disabled: branchBusy, onclick: async () => { const r = await branchAction('/api/merge', { branch: br.name }, 'PR fusionnée'); if (r?.ok) await branchAction('/api/fetch', {}, null); } }, busyLabel('Fusionner la PR'))
-          : h('span', { class: 'muted' }, 'Fusionne sa PR sur GitHub.')];
+          : b.pulls ? h('a', { class: 'button-link', href: b.pulls, target: '_blank', rel: 'noopener noreferrer' }, 'Fusionner sur GitHub') : h('span', { class: 'muted' }, 'Fusionne sa PR sur GitHub.')];
       }
       return [br.current ? null : open];
     }
@@ -346,7 +353,7 @@
           br.thread ? h('a', { href: br.thread, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir le fil') : null,
           h('span', { class: 'muted' }, dateOf(br.date))),
         h('div', { class: 'branch-body' },
-          h('ul', { class: 'branch-specs' }, br.specs.map((sp) => h('li', null, h('span', { class: `pill st-${slug(sp.statut)}` }, sp.statut), ' ', h('b', null, sp.id), ` ${sp.titre ?? ''}`))),
+          br.specs.length ? h('ul', { class: 'branch-specs' }, br.specs.map((sp) => h('li', null, h('span', { class: `pill st-${slug(sp.statut)}` }, sp.statut), ' ', h('b', null, sp.id), ` ${sp.titre ?? ''}`))) : null,
           br.step?.text ? h('p', { class: 'muted' }, br.current && pending ? 'Ton approbation est prête : envoie-la pour que le fil continue.' : br.step.text) : null),
         h('div', { class: 'actions' }, actions(br)))))
         : h('p', { class: 'muted' }, 'Aucune branche distante ne porte de spec pour l\'instant. Clique sur Actualiser après le passage d\'un fil.'),
@@ -356,9 +363,10 @@
   /** La feuille de route écrite par /vision : ce qui est lancé, et la prochaine fonctionnalité avec sa commande. */
   let roadmapOpen = false;
   function viewRoadmap() {
-    const items = state.roadmap;
+    const items = roadmapItems();
     if (!items.length) return null;
-    const next = nextFeature();
+    const pendingRoadmap = !state.roadmap.length ? branches?.roadmapPreview?.branch : null;   // écrite par un fil, pas encore fusionnée
+    const next = pendingRoadmap ? null : nextFeature();
     const launched = items.filter((f) => f.spec).length;
     const copy = async (cmd, el) => {
       try { await navigator.clipboard.writeText(cmd); toast('Commande copiée : colle-la dans Claude Code'); } catch {
@@ -367,9 +375,10 @@
         toast('Commande sélectionnée : copie-la avec Ctrl+C');
       }
     };
-    const command = (f) => { const code = h('code', null, `/spec ${f.id}`); return h('div', { class: 'command' }, code, h('button', { onclick: () => copy(`/spec ${f.id}`, code) }, 'Copier')); };
+    const command = (f) => { const text = `${cmd('spec')} ${f.id}`; const code = h('code', null, text); return h('div', { class: 'command' }, code, h('button', { onclick: () => copy(text, code) }, 'Copier')); };
     const status = (f) => (!f.spec ? h('span', { class: 'pill later' }, 'à lancer')
-      : f.statut ? h('button', { class: `pill st-${slug(f.statut)}`, title: `Ouvrir ${f.spec}`, onclick: () => openSpec(f.spec, true) }, `${f.spec} · ${f.statut}`) : h('span', { class: 'pill neutral' }, f.spec));
+      : f.branch ? h('span', { class: `pill st-${slug(f.statut)}`, title: `Sur la branche ${f.branch}, pas encore fusionnée` }, `${f.spec} · ${f.statut} · dans un fil`)
+        : f.statut ? h('button', { class: `pill st-${slug(f.statut)}`, title: `Ouvrir ${f.spec}`, onclick: () => openSpec(f.spec, true) }, `${f.spec} · ${f.statut}`) : h('span', { class: 'pill neutral' }, f.spec));
     const row = (f) => h('li', { class: `feature${f === next ? ' next' : ''}` },
       h('div', { class: 'step-title' }, h('span', null, h('b', null, `${f.id}  ${f.titre}`), f.texte ? ` ${f.texte}` : ''), status(f)),
       f === next ? h('div', { class: 'feature-go' }, h('span', { class: 'muted' }, 'Prochaine fonctionnalité. Dans Claude Code :'), command(f)) : null);
@@ -377,8 +386,9 @@
       h('div', { class: 'step-title' }, h('h2', null, 'Feuille de route'),
         h('button', { class: 'link', 'aria-expanded': roadmapOpen ? 'true' : 'false', onclick: () => { roadmapOpen = !roadmapOpen; render(); } }, roadmapOpen ? 'Réduire' : `Afficher les ${items.length} fonctionnalités`)),
       h('p', { class: 'muted' }, `${launched} sur ${items.length} ${launched > 1 ? 'lancées' : 'lancée'}. Cette liste de travail vient de /vision et peut changer ; seule une spec approuvée engage l'agent.`),
-      h('ol', { class: 'features' }, (roadmapOpen ? items : next ? [next] : []).map(row)),
-      !next && !roadmapOpen ? h('p', null, 'Toutes les fonctionnalités de la liste sont lancées. Pour la prolonger, relance /vision dans Claude Code.') : null);
+      pendingRoadmap ? h('p', { class: 'note' }, `Cette feuille de route a été écrite par un fil, sur la branche ${pendingRoadmap}. Elle n'est pas encore fusionnée : fusionne sa PR (panneau « Fils cloud »), puis mets ton dossier à jour, avant de lancer la première fonctionnalité.`) : null,
+      h('ol', { class: 'features' }, (roadmapOpen || pendingRoadmap ? items : next ? [next] : []).map(row)),
+      !next && !roadmapOpen && !pendingRoadmap ? h('p', null, 'Toutes les fonctionnalités de la liste sont lancées. Pour la prolonger, relance /vision dans Claude Code.') : null);
   }
 
   /** Ce qui attend l'humain en ce moment, toutes specs confondues. Une ligne apparaît quand l'étape arrive, et disparaît une fois faite. */
