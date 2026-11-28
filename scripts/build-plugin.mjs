@@ -19,7 +19,7 @@ const WHERE = [
   '> demande à l\'humain lequel est visé.',
   '>',
   '> **Approbation.** Tu n\'approuves jamais une spec. Dans une session cloud, pousse la branche, puis demande à',
-  '> l\'humain de l\'approuver sur son ordinateur : tableau de bord du projet, panneau « Branches en attente ».',
+  '> l\'humain de l\'approuver sur son ordinateur : tableau de bord du projet, panneau « Fils cloud ».',
 ].join('\n');
 
 /** /spec → /s-dal:spec, sans toucher aux chemins (docs/specs, .claude/skills/spec). */

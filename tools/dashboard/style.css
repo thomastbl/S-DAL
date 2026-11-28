@@ -278,3 +278,12 @@ td.n, th.n { text-align: right; }
 .branch-id b { font-family: var(--code); font-size: 14px; overflow-wrap: anywhere; }
 .branch-specs { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
 .panel.branches.quiet { border-left-color: var(--trait); padding-top: 10px; padding-bottom: 10px; }
+
+.branches-head h2 { display: flex; gap: 10px; align-items: center; }
+.branch-id a { font-size: 13px; }
+.branch-body { display: grid; gap: 4px; min-width: 0; }
+.branch-body p { margin: 0; font-size: 14px; }
+.copy-text { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--surface); border: 1px solid var(--trait); border-radius: 4px; padding: 10px 12px; font-family: var(--code); font-size: 13px; margin: 8px 0; }
+.button-link { display: inline-flex; align-items: center; padding: 6px 12px; border: 1px solid var(--trait); border-radius: 4px; text-decoration: none; color: inherit; background: var(--surface); }
+.panel.branches .note p { margin: 0 0 4px; }
+.branch-id a, .panel.branches .note a { color: var(--ligne); }

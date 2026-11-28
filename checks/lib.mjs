@@ -218,6 +218,20 @@ export function nextSpecId({ cfg = loadConfig(), env = process.env, now = new Da
   const max = Math.max(0, ...numbers.filter((n) => n < SEQUENCE_LIMIT));
   return `SPEC-${String(max + 1).padStart(4, '0')}`;
 }
+/** Prochain identifiant d'ADR : même principe que les specs (suite en local, heure dans un fil cloud). */
+export function nextAdrId({ cfg = loadConfig(), env = process.env, now = new Date() } = {}) {
+  let names = [];
+  try { names = readdirSync(join(ROOT, 'docs', 'adr')); } catch { names = []; }
+  const numbers = names.map((n) => Number((n.match(/^ADR-(\d{4,})/) ?? [])[1])).filter(Number.isFinite);
+  if (stampedSpecIds(cfg, env)) {
+    const two = (n) => String(n).padStart(2, '0');
+    let n = Number(`${two(now.getUTCFullYear() % 100)}${two(now.getUTCMonth() + 1)}${two(now.getUTCDate())}${two(now.getUTCHours())}${two(now.getUTCMinutes())}${two(now.getUTCSeconds())}`);
+    while (numbers.includes(n)) n += 1;
+    return `ADR-${n}`;
+  }
+  const max = Math.max(0, ...numbers.filter((n) => n < SEQUENCE_LIMIT));
+  return `ADR-${String(max + 1).padStart(4, '0')}`;
+}
 
 /* Feuille de route : la liste de travail écrite par /vision, une ligne « - **F1 — Titre** : phrase (SPEC-NNNN) ». */
 export const ROADMAP_FILE = 'docs/specs/feuille-de-route.md';

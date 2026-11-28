@@ -10,14 +10,15 @@ allowed-tools: Read, Grep, Glob, Write, Edit, Bash
 > demande à l'humain lequel est visé.
 >
 > **Approbation.** Tu n'approuves jamais une spec. Dans une session cloud, pousse la branche, puis demande à
-> l'humain de l'approuver sur son ordinateur : tableau de bord du projet, panneau « Branches en attente ».
+> l'humain de l'approuver sur son ordinateur : tableau de bord du projet, panneau « Fils cloud ».
 
 
 # /s-dal:adr — enregistrer une décision d'architecture
 
 Décision : $ARGUMENTS
 
-1. Identifiant suivant : `ls docs/adr | grep -o 'ADR-[0-9]\{4\}' | sort | tail -n 1`, plus 1.
+1. Identifiant : `node tools/specs.mjs next-adr`. N'en invente pas un : dans une session cloud il vient de l'heure,
+   pour que deux fils qui écrivent un ADR en même temps n'aient pas le même.
 2. Vérifie qu'aucun ADR ne traite déjà la question : `node tools/ctx.mjs kb <mots-clés>`. S'il y en a un, le nouvel
    ADR le remplace : passe l'ancien en `remplacée par ADR-NNNN`.
 3. Rédige `docs/adr/ADR-NNNN-titre-court.md` à partir de `docs/adr/_TEMPLATE.md`, avec au moins deux options

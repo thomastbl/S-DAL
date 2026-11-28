@@ -133,6 +133,15 @@
     ? h('span', null, 'Le projet reviendra exactement à son état d\'avant S-DAL. Ferme d\'abord son tableau de bord, Claude Code et l\'éditeur du projet. ', h('button', { class: 'danger', onclick: () => revert(path) }, 'Confirmer l\'annulation'), ' ', h('button', { class: 'link', onclick: () => { confirming = null; render(); } }, 'Garder S-DAL'))
     : h('button', { class: 'link', onclick: () => { confirming = path; render(); } }, 'Annuler l\'installation de S-DAL'));
 
+  async function updateProject(path) {
+    busy('Mise à jour de S-DAL dans le projet… Ne ferme pas cette page.');
+    try {
+      const r = await api('/api/update', { path }); idle();
+      if (r.upToDate) toast('Ce projet a déjà la version de S-DAL de ton dossier.');
+      else toast(`S-DAL mis à jour : ${r.updated} fichier(s) remplacé(s), ${r.added} ajouté(s). Envoi sur GitHub : ${r.pushed ?? 'non'}.`);
+    } catch (e) { idle(); toast(e.message, true); }
+  }
+
   /* ------------------------------------------------------------ accueil */
   function toolsLine() {
     const t = state.tools;
@@ -154,6 +163,7 @@
         h('button', { onclick: () => launch(p.path, 'claude') }, 'Claude Code'),
         h('button', { onclick: () => launch(p.path, 'folder') }, 'Dossier')) : h('span'),
       h('div', { class: 'project-more' },
+        p.exists && p.equipped ? h('button', { class: 'link', title: 'Reporte dans ce projet la version de S-DAL de ton dossier S-DAL. Ton code, tes specs et tes réglages ne sont pas touchés.', onclick: () => updateProject(p.path) }, 'Mettre à jour S-DAL') : null,
         p.exists && p.backup ? revertControl(p.path) : null,
         h('button', { class: 'link', onclick: async () => { await api('/api/forget', { path: p.path }).catch(() => {}); await home(); } }, 'Retirer de la liste')));
   }

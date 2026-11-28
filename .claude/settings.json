@@ -24,6 +24,7 @@
       "Bash(node scripts/init.mjs*)",
       "Bash(node scripts/configure.mjs*)",
       "Bash(node scripts/adopt.mjs*)",
+      "Bash(node scripts/update.mjs*)",
       "Bash(node tools/dashboard.mjs*)",
       "Bash(node tools/approve.mjs*)",
       "Bash(node tools/assistant.mjs*)",

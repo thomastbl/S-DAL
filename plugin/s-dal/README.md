@@ -20,7 +20,8 @@ et protège son propre dossier.
 ## Trois règles de fonctionnement
 
 1. **Hors d'un projet S-DAL, il ne fait rien.** Un projet S-DAL est un dossier qui contient `project.config.json`,
-   `checks/` et `.claude/hooks/`.
+   `checks/` et `.claude/hooks/`, et qui a été initialisé pour un type de projet. Le dossier S-DAL d'origine, qui
+   sert de modèle et n'a aucun type, n'est pas un projet : le plugin l'ignore.
 2. **Si les garde-fous du dépôt tournent déjà**, il ne les relance pas. C'est le cas d'une session simple sur ton
    ordinateur ; le projet doit être en version 12 ou plus récente pour que le plugin le sache.
 3. **Un garde-fou introuvable ou en panne refuse l'action** au lieu de la laisser passer.
@@ -34,9 +35,10 @@ et protège son propre dossier.
 ## Travailler dans un fil
 
 1. Demande au fil : « lance `/s-dal:spec` pour … » (ou `/s-dal:spec F3`). Le fil écrit la spec sur sa branche et la pousse.
-2. Sur ton ordinateur, ouvre le tableau de bord du projet. Dans le panneau **Branches en attente** : *Actualiser*,
-   *Ouvrir cette branche*, approuve la spec comme d'habitude, puis *Envoyer l'approbation*.
-3. Dis au fil de continuer : « récupère la branche et lance `/s-dal:implement SPEC-…` », puis `/s-dal:review SPEC-…`.
+2. Sur ton ordinateur, ouvre le tableau de bord du projet. Dans le panneau **Fils cloud** : *Actualiser*,
+   *Ouvrir cette branche*, approuve la spec comme d'habitude, puis *Envoyer et relancer le fil*.
+3. Le tableau de bord prévient le fil, qui lance `/s-dal:implement` puis `/s-dal:review`. S'il ne peut pas le joindre,
+   il te donne le message à coller dans le fil.
 
 Dans un fil cloud, les specs sont numérotées par l'heure (`SPEC-AAMMJJHHMMSS`) : deux fils qui travaillent en même
 temps ne tirent pas le même numéro. Chaque approbation est un fichier à part dans `docs/quality/approvals/`, si bien

@@ -1,17 +1,20 @@
 #!/usr/bin/env node
 // Numérotation, archivage des specs et feuille de route.
 //   node tools/specs.mjs next              prochain identifiant libre (archives comprises)
+//   node tools/specs.mjs next-adr          prochain identifiant d'ADR libre
 //   node tools/specs.mjs path SPEC-0001    chemin d'une spec, vivante ou archivée
 //   node tools/specs.mjs archive           range dans docs/specs/archive/ les specs closes au-delà des
 //                                          `specs.keepClosed` plus récentes (fait aussi à chaque début de session)
 //   node tools/specs.mjs roadmap           la feuille de route, ligne par ligne
 //   node tools/specs.mjs feature F3        la phrase d'une ligne, à utiliser comme besoin de /spec
 //   node tools/specs.mjs link F3 SPEC-0007 relie une ligne de la feuille de route à sa spec
-import { nextSpecId, findSpec, archiveClosedSpecs, archivedCount, roadmap, linkRoadmap, ROADMAP_FILE } from '../checks/lib.mjs';
+import { nextSpecId, nextAdrId, findSpec, archiveClosedSpecs, archivedCount, roadmap, linkRoadmap, ROADMAP_FILE } from '../checks/lib.mjs';
 
 const [cmd, arg, arg2] = process.argv.slice(2);
 if (cmd === 'next') {
   console.log(nextSpecId());
+} else if (cmd === 'next-adr') {
+  console.log(nextAdrId());
 } else if (cmd === 'path') {
   const spec = findSpec(arg);
   if (!spec) { console.error(`Spec ${arg ?? ''} introuvable.`); process.exit(1); }

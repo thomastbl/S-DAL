@@ -245,6 +245,20 @@ function revert({ path }) {
   return { ok: true, path: dir, backup: field('sauvegarde'), aside: field('état équipé') };
 }
 
+/** Reporte dans un projet la version de S-DAL de ce dossier : son code est remplacé, le contenu du projet n'est pas touché. */
+function update({ path }) {
+  const dir = resolve(String(path || ''));
+  if (!known(dir)) return { ok: false, error: 'Ce projet n\'est pas dans ta liste.' };
+  const r = node(['scripts/update.mjs', dir, '--commit', '--push'], TEMPLATE, 10 * 60_000);
+  const out = `${r.stdout ?? ''}`;
+  if (r.status !== 0) return { ok: false, error: (r.stderr || out).trim().split('\n').filter(Boolean).pop()?.replace(/^Arrêt : /, '') ?? 'La mise à jour n\'a pas abouti.' };
+  if (/a déjà la version/.test(out)) return { ok: true, path: dir, upToDate: true };
+  const count = (label) => Number((out.match(new RegExp(`${label}\\s*:\\s*(\\d+)`)) ?? [])[1] ?? 0);
+  const pushed = (out.match(/envoyé au dépôt distant : (.+)/) ?? [])[1] ?? null;
+  say(`S-DAL mis à jour dans ${dir}`);
+  return { ok: true, path: dir, updated: count('à mettre à jour'), added: count('à ajouter'), pushed };
+}
+
 async function open({ path, what }) {
   const dir = resolve(String(path || ''));
   if (!known(dir) || !isDir(dir)) return { ok: false, error: 'Ce projet n\'est pas dans ta liste.' };
@@ -305,7 +319,7 @@ const server = createServer(async (req, res) => {
       return send(res, 404, { error: 'Introuvable.' });
     }
     const data = await readBody(req);
-    const routes = { '/api/inspect': () => inspect(data.path), '/api/create': () => create(data), '/api/adopt': () => adopt(data), '/api/revert': () => revert(data), '/api/open': () => open(data), '/api/add': () => add(data),
+    const routes = { '/api/inspect': () => inspect(data.path), '/api/create': () => create(data), '/api/adopt': () => adopt(data), '/api/revert': () => revert(data), '/api/update': () => update(data), '/api/open': () => open(data), '/api/add': () => add(data),
       '/api/forget': () => { saveRegistry(registry().filter((p) => resolve(p.path) !== resolve(String(data.path || '')))); return { ok: true }; } };
     const route = routes[url.pathname];
     if (!route) return send(res, 404, { error: 'Introuvable.' });

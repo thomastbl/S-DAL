@@ -122,6 +122,14 @@ Tu n'as pas besoin de lire le code. Ce que tu relis : la spec (deux pages, en la
 humain** de la PR, la note du reviewer, les critères marqués `(manuel)` — utiles pour un jeu, où le ressenti ne se
 teste pas — et `docs/CARTE.md`, la carte du projet.
 
+## Mettre à jour S-DAL dans un projet
+
+Quand ce dossier S-DAL reçoit une nouvelle version, reporte-la dans chaque projet : dans l'assistant, *Mettre à jour
+S-DAL* en face du projet ; ou `node scripts/update.mjs /chemin/vers/le-projet` (`--check` pour voir sans écrire,
+`--commit --push` pour enregistrer et envoyer). Le code de S-DAL est remplacé ; ton code, tes specs, tes décisions,
+`CLAUDE.md` et `project.config.json` ne sont pas touchés. La mise à jour est refusée si des fichiers du projet sont
+modifiés sans être enregistrés, ou si le projet n'est pas sur sa branche principale.
+
 ## Dans le cloud : les fils de Projects
 
 Un fil cloud de Projects ne lit pas les réglages du dépôt : ni les commandes, ni les sous-agents, ni les garde-fous.
@@ -132,8 +140,14 @@ ses propres garde-fous. Ce dépôt sert aussi de catalogue de plugins (`.claude-
   `s-dal` dans *Project settings > Plugins* du projet.
 - **Commandes** : `/s-dal:spec`, `/s-dal:implement`, `/s-dal:review`… Les sous-agents s'appellent `s-dal:planner`,
   `s-dal:tester`, `s-dal:reviewer`.
-- **Approuver** : toujours sur ton ordinateur. Dans le tableau de bord, le panneau **Branches en attente** liste les
-  branches qui portent une spec ; *Ouvrir cette branche*, approuver, *Envoyer l'approbation*.
+- **Approuver et piloter** : toujours sur ton ordinateur. Dans le tableau de bord, le panneau **Fils cloud** liste
+  chaque branche qui porte une spec, dit où elle en est et ce qui t'attend, avec une action principale : *Ouvrir cette
+  branche* puis approuver, *Envoyer et relancer le fil*, *Fusionner la PR*, *Mettre à jour ce dossier*.
+- **Relancer un fil sans ouvrir Claude Code** : le tableau de bord lui écrit avec la commande `claude` (il lit
+  l'identifiant du fil dans la ligne `Claude-Session:` de ses enregistrements) ; à défaut, il commente sa PR ; à
+  défaut encore, il te donne le message à coller. Le texte envoyé est fixé par le tableau de bord, jamais par la page.
+- **Outil GitHub (`gh`), facultatif** : il sert à afficher l'état des PR et à les fusionner d'ici.
+  `winget install --id GitHub.cli`, puis `gh auth login`.
 - **En parallèle** : dans un fil cloud, les specs sont numérotées par l'heure (`SPEC-AAMMJJHHMMSS`), et chaque
   approbation est un fichier à part (`docs/quality/approvals/SPEC-….json`) : deux branches se fusionnent sans conflit.
   `specs.numbering` vaut `auto` (par l'heure dans le cloud, en suite ailleurs), `suite` ou `horodatage`.

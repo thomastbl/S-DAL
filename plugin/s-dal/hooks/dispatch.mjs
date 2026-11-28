@@ -31,7 +31,18 @@ const decide = (decision, reason) => out({ hookSpecificOutput: { hookEventName: 
 const inside = (child, parent) => { const r = relative(parent, child); return r === '' || (!r.startsWith('..') && !isAbsolute(r)); };
 
 /* ------------------------------------------------------------------ où est le projet ? */
-const isProject = (dir) => existsSync(join(dir, 'project.config.json')) && existsSync(join(dir, 'checks', 'lib.mjs')) && existsSync(join(dir, '.claude', 'hooks', 'lib.mjs'));
+/**
+ * Un projet S-DAL : un dossier équipé de S-DAL ET initialisé pour un type de projet (au moins une pile dans
+ * project.config.json). Le dossier S-DAL d'origine, qui sert de modèle, n'a aucune pile : ce n'est pas un projet,
+ * et le plugin l'ignore. Les garde-fous de son propre dépôt continuent de le protéger dans une session locale.
+ */
+function isProject(dir) {
+  if (!existsSync(join(dir, 'project.config.json')) || !existsSync(join(dir, 'checks', 'lib.mjs')) || !existsSync(join(dir, '.claude', 'hooks', 'lib.mjs'))) return false;
+  try {
+    const cfg = JSON.parse(readFileSync(join(dir, 'project.config.json'), 'utf8'));
+    return Array.isArray(cfg.stacks) && cfg.stacks.length > 0;
+  } catch { return true; }   // configuration illisible : dans le doute, on protège
+}
 function walkUp(start) {
   let dir = resolve(start);
   const { root } = parse(dir);
@@ -107,7 +118,7 @@ if (HOOK === 'guard-bash') {
   // Ce que les réglages du dépôt interdisent d'habitude, et qu'un fil cloud ne lit pas.
   if (/(^|[;&|]\s*)sudo\s/.test(command)) decide('deny', 'Bloqué : sudo n\'est pas autorisé dans un projet S-DAL.');
   if (/\bgit\s+push\b[^;&|]*\s(--force(-with-lease)?|-f)(\s|$)/.test(command)) decide('deny', 'Bloqué : réécrire un historique partagé (git push --force) est réservé à l\'humain.');
-  if (/checks\/run\.mjs\s+[^;&|]*--relock|scripts\/(init|configure|adopt)\.mjs|tools\/(dashboard|approve|assistant)\.mjs/.test(flat)) {
+  if (/checks\/run\.mjs\s+[^;&|]*--relock|scripts\/(init|configure|adopt|update)\.mjs|tools\/(dashboard|approve|assistant)\.mjs/.test(flat)) {
     decide('deny', 'Bloqué : cette commande est réservée à l\'humain (approbation, configuration ou validation des fichiers de gouvernance).');
   }
   if (/\bgh\s+pr\s+merge\b|\bnpm\s+publish\b/.test(command)) decide('ask', 'Fusionner une PR ou publier un paquet demande l\'accord de l\'humain.');

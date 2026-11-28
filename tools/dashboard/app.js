@@ -28,7 +28,7 @@
     });
     if (res.status === 401) { token = null; sessionStorage.removeItem('jeton'); showPairing(); throw new Error('Session non appairée.'); }
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`);
+    if (!res.ok) { const err = new Error(data.error || `Erreur ${res.status}`); err.data = data; throw err; }
     return data;
   }
   const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
@@ -249,15 +249,34 @@
    * Branches en attente : une spec écrite ailleurs que sur cet ordinateur (fil cloud de Projects) arrive sur une
    * branche du dépôt distant. On l'ouvre ici, on approuve sa spec comme d'habitude, puis on renvoie l'approbation.
    */
-  let branches = null; let branchBusy = false;
+  let branches = null; let branchBusy = false; let nudgeHelp = null;
   async function loadBranches() { try { branches = await api('/api/branches'); } catch { /* le panneau reste tel quel */ } }
   async function branchAction(path, body, okMsg) {
-    if (branchBusy) return;
+    if (branchBusy) return null;
     branchBusy = true; render();
     const r = await act(() => api(path, body), okMsg);
     if (r?.warning) toast(r.warning, true);
     branchBusy = false;
     await loadBranches(); await refresh();
+    return r;
+  }
+  /** Relance le fil d'une branche. S'il n'est pas joignable d'ici, on garde le message à lui coller dans Claude Code. */
+  async function nudge(branch) {
+    if (branchBusy) return;
+    branchBusy = true; nudgeHelp = null; render();
+    try {
+      const r = await api('/api/nudge', { branch });
+      toast(r.via === 'fil' ? 'Message envoyé au fil : il reprend' : `Commentaire posté sur la PR #${r.pr} : le fil reprend`);
+    } catch (e) {
+      if (e.data?.copy) nudgeHelp = { branch, text: e.data.copy, thread: e.data.thread, why: e.message }; else toast(e.message, true);
+    }
+    branchBusy = false;
+    await loadBranches(); render();
+  }
+  /** Envoie l'approbation, puis prévient le fil : un seul geste pour l'humain. */
+  async function sendAndNudge(branch) {
+    const r = await branchAction('/api/send', {}, 'Approbation envoyée');
+    if (r?.ok) await nudge(branch);
   }
   function viewBranches() {
     const b = branches;
@@ -265,33 +284,73 @@
     const list = b.branches ?? [];
     const send = b.toSend ?? { files: [], commits: 0 };
     const pending = send.files.length || (send.commits && !b.onBase);
-    const refreshButton = h('button', { disabled: branchBusy, onclick: () => branchAction('/api/fetch', {}, 'Liste des branches actualisée') }, branchBusy ? 'Un instant…' : 'Actualiser');
+    const busyLabel = (label) => (branchBusy ? 'Un instant…' : label);
+    const refreshButton = h('button', { disabled: branchBusy, onclick: () => branchAction('/api/fetch', {}, 'Liste des branches actualisée') }, busyLabel('Actualiser'));
+    const behind = b.behind ? h('div', { class: 'note' },
+      `Ton dossier a ${b.behind} enregistrement${b.behind > 1 ? 's' : ''} de retard sur GitHub pour ${b.base}. `,
+      b.onBase ? h('button', { class: 'primary', disabled: branchBusy, onclick: () => branchAction('/api/update', {}, 'Dossier mis à jour') }, busyLabel('Mettre à jour ce dossier'))
+        : `Reviens sur ${b.base} pour le mettre à jour.`) : null;
     // Rien en attente : une seule ligne, pour pouvoir vérifier après le passage d'un fil cloud.
     if (!list.length && !pending && b.onBase) {
-      return h('section', { class: 'panel branches quiet' }, h('div', { class: 'branches-head' },
-        h('p', { class: 'muted' }, 'Specs écrites dans un fil cloud : aucune branche en attente.'), refreshButton));
+      return h('section', { class: `panel branches${behind ? '' : ' quiet'}` }, h('div', { class: 'branches-head' },
+        h('p', { class: 'muted' }, 'Fils cloud : aucune branche en attente.'), refreshButton), behind);
     }
     const dateOf = (d) => { const t = new Date(d); return Number.isNaN(t.getTime()) ? '' : t.toLocaleDateString('fr-FR', { day: 'numeric', month: 'short' }); };
+    const github = b.github === 'prêt' ? null : h('p', { class: 'muted' },
+      b.github === 'absent' ? 'Pour voir l\'état des PR et les fusionner d\'ici, installe l\'outil GitHub : dans un terminal, winget install --id GitHub.cli, puis gh auth login. '
+        : 'L\'outil GitHub est installé mais pas connecté : dans un terminal, lance gh auth login. ',
+      h('button', { class: 'link', disabled: branchBusy, onclick: () => branchAction('/api/github', {}, 'Outil GitHub vérifié') }, 'Vérifier de nouveau'));
+    const mine = list.filter((br) => br.step?.you).length;
+
+    function actions(br) {
+      const open = h('button', { disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: br.name }, `Branche ${br.name} ouverte`) }, 'Ouvrir cette branche');
+      const relaunch = (label, primary) => h('button', { class: primary ? 'primary' : null, disabled: branchBusy, onclick: () => nudge(br.name) }, busyLabel(label));
+      const key = br.step?.key;
+      if (br.current && pending) return [h('button', { class: 'primary', disabled: branchBusy, onclick: () => sendAndNudge(br.name) }, busyLabel('Envoyer et relancer le fil'))];
+      if (key === 'approuver' || key === 'essayer') return br.current ? [h('span', { class: 'muted' }, key === 'approuver' ? 'Lis la spec dans la ligne ci-dessous et approuve-la.' : 'Essaie le résultat, coche les critères dans la spec ci-dessous, puis marque-la terminée.')] : [open];
+      if (key === 'coder') return [relaunch('Relancer le fil', true), br.current ? null : open];
+      if (key === 'en-cours') return [relaunch('Relancer le fil', false)];
+      if (key === 'fusionner') {
+        return [br.pr && b.github === 'prêt'
+          ? h('button', { class: 'primary', disabled: branchBusy, onclick: async () => { const r = await branchAction('/api/merge', { branch: br.name }, 'PR fusionnée'); if (r?.ok) await branchAction('/api/fetch', {}, null); } }, busyLabel('Fusionner la PR'))
+          : h('span', { class: 'muted' }, 'Fusionne sa PR sur GitHub.')];
+      }
+      return [br.current ? null : open];
+    }
+
     return h('section', { class: 'panel branches' },
       h('div', { class: 'branches-head' },
-        h('h2', null, 'Branches en attente'),
+        h('h2', null, 'Fils cloud', mine ? h('span', { class: 'pill warn' }, `${mine} à toi`) : null),
         refreshButton),
-      h('p', { class: 'muted' }, 'Les specs écrites dans un fil cloud arrivent sur une branche. Ouvre la branche, approuve la spec comme d\'habitude, puis envoie l\'approbation.'),
+      h('p', { class: 'muted' }, 'Chaque fil travaille sur sa branche. Cette liste dit où en est chacun et ce qui t\'attend.'),
       h('p', { class: 'branch-here' }, 'Branche ouverte sur cet ordinateur : ', h('b', null, b.current ?? 'aucune'), b.onBase ? ' (la branche principale)' : null,
         !b.onBase && b.base ? [' ', h('button', { class: 'link', disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: b.base }, `Retour sur ${b.base}`) }, `Revenir sur ${b.base}`)] : null),
-      pending ? h('div', { class: 'note' },
-        send.files.length ? `${send.files.length} fichier${send.files.length > 1 ? 's' : ''} d'approbation ou de spec modifié${send.files.length > 1 ? 's' : ''} sur cette branche, pas encore envoyé${send.files.length > 1 ? 's' : ''}. `
-          : `${send.commits} enregistrement${send.commits > 1 ? 's' : ''} de cette branche pas encore envoyé${send.commits > 1 ? 's' : ''}. `,
-        b.onBase ? 'Tu es sur la branche principale : ces changements partiront avec ton prochain envoi habituel.'
-          : h('button', { class: 'primary', disabled: branchBusy, onclick: () => branchAction('/api/send', {}, 'Approbation envoyée : le fil peut continuer') }, 'Envoyer l\'approbation')) : null,
+      behind,
+      pending && b.onBase ? h('div', { class: 'note' }, 'Des approbations ou des statuts de specs sont modifiés sur la branche principale : ils partiront avec ton prochain envoi habituel.') : null,
+      pending && !b.onBase && !list.some((br) => br.current) ? h('div', { class: 'note' }, 'Des changements de cette branche ne sont pas encore envoyés. ',
+        h('button', { class: 'primary', disabled: branchBusy, onclick: () => branchAction('/api/send', {}, 'Envoyé') }, busyLabel('Envoyer'))) : null,
+      nudgeHelp ? h('div', { class: 'note' },
+        h('p', null, nudgeHelp.why),
+        h('pre', { class: 'copy-text' }, nudgeHelp.text),
+        h('div', { class: 'actions' },
+          h('button', { onclick: async () => { try { await navigator.clipboard.writeText(nudgeHelp.text); toast('Message copié'); } catch { toast('Sélectionne le texte et copie-le', true); } } }, 'Copier le message'),
+          nudgeHelp.thread ? h('a', { class: 'button-link', href: nudgeHelp.thread, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir le fil') : null,
+          h('button', { class: 'link', onclick: () => { nudgeHelp = null; render(); } }, 'Fermer'))) : null,
       list.length ? h('ul', { class: 'branch-list' }, list.map((br) => h('li', { class: br.current ? 'current' : null },
         h('div', { class: 'branch-id' },
-          h('b', null, br.name), br.waiting ? h('span', { class: 'pill warn' }, 'à approuver') : null, br.current ? h('span', { class: 'pill good' }, 'ouverte') : null,
+          h('b', null, br.name),
+          h('span', { class: `pill ${br.step?.you ? 'warn' : 'neutral'}` }, br.step?.you ? `à toi : ${br.step.label}` : br.step?.label ?? ''),
+          br.current ? h('span', { class: 'pill good' }, 'ouverte') : null,
+          br.pr ? h('a', { href: br.pr.url, target: '_blank', rel: 'noopener noreferrer' }, `PR #${br.pr.number}`) : null,
+          br.pr && br.pr.checks !== 'aucune' ? h('span', { class: `pill ${br.pr.checks === 'réussies' ? 'good' : br.pr.checks === 'en échec' ? 'bad' : 'neutral'}` }, `vérifications ${br.pr.checks}`) : null,
+          br.thread ? h('a', { href: br.thread, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir le fil') : null,
           h('span', { class: 'muted' }, dateOf(br.date))),
-        h('ul', { class: 'branch-specs' }, br.specs.map((sp) => h('li', null, h('span', { class: `pill st-${slug(sp.statut)}` }, sp.statut), ' ', h('b', null, sp.id), ` ${sp.titre ?? ''}`))),
-        br.current ? h('span', { class: 'muted' }, 'Ses specs sont dans la ligne ci-dessous.')
-          : h('button', { disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: br.name }, `Branche ${br.name} ouverte`) }, 'Ouvrir cette branche'))))
-        : h('p', { class: 'muted' }, 'Aucune branche distante ne porte de spec pour l\'instant. Clique sur Actualiser après le passage d\'un fil.'));
+        h('div', { class: 'branch-body' },
+          h('ul', { class: 'branch-specs' }, br.specs.map((sp) => h('li', null, h('span', { class: `pill st-${slug(sp.statut)}` }, sp.statut), ' ', h('b', null, sp.id), ` ${sp.titre ?? ''}`))),
+          br.step?.text ? h('p', { class: 'muted' }, br.current && pending ? 'Ton approbation est prête : envoie-la pour que le fil continue.' : br.step.text) : null),
+        h('div', { class: 'actions' }, actions(br)))))
+        : h('p', { class: 'muted' }, 'Aucune branche distante ne porte de spec pour l\'instant. Clique sur Actualiser après le passage d\'un fil.'),
+      github);
   }
 
   /** La feuille de route écrite par /vision : ce qui est lancé, et la prochaine fonctionnalité avec sa commande. */

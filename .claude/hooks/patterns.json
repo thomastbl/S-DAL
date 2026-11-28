@@ -18,7 +18,7 @@
       "why": "le relock des fichiers de gouvernance est réservé à l'humain"
     },
     {
-      "re": "\\bnode\\s+\\S*scripts/(init|configure|adopt)\\.mjs",
+      "re": "\\bnode\\s+\\S*scripts/(init|configure|adopt|update)\\.mjs",
       "why": "l'initialisation, l'adoption et la configuration du dépôt sont réservées à l'humain"
     },
     {
