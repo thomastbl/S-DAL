@@ -257,11 +257,13 @@
    * branche du dépôt distant. On l'ouvre ici, on approuve sa spec comme d'habitude, puis on renvoie l'approbation.
    */
   let branches = null; let branchBusy = false; let nudgeHelp = null;
+  let branchBusyPath = null;   // l'action en cours, pour dire ce qu'on attend
   async function loadBranches() { try { branches = await api('/api/branches'); } catch { /* le panneau reste tel quel */ } }
   async function branchAction(path, body, okMsg) {
     if (branchBusy) return null;
-    branchBusy = true; render();
+    branchBusy = true; branchBusyPath = path; render();
     const r = await act(() => api(path, body), okMsg);
+    branchBusyPath = null;
     if (r?.warning) toast(r.warning, true);
     branchBusy = false;
     await loadBranches(); await refresh();
@@ -291,7 +293,7 @@
     const list = b.branches ?? [];
     const send = b.toSend ?? { files: [], commits: 0 };
     const pending = send.files.length || (send.commits && !b.onBase);
-    const busyLabel = (label) => (branchBusy ? 'Un instant…' : label);
+    const busyLabel = (label) => (!branchBusy ? label : branchBusyPath === '/api/verify' ? 'Contrôles en cours, patiente…' : 'Un instant…');
     const refreshButton = h('button', { disabled: branchBusy, onclick: () => branchAction('/api/fetch', {}, 'Liste des branches actualisée') }, busyLabel('Actualiser'));
     const behind = b.behind ? h('div', { class: 'note' },
       `Ton dossier a ${b.behind} enregistrement${b.behind > 1 ? 's' : ''} de retard sur GitHub pour ${b.base}. `,
@@ -308,6 +310,36 @@
         : 'L\'outil GitHub est installé mais pas connecté : dans un terminal, lance gh auth login. ',
       h('button', { class: 'link', disabled: branchBusy, onclick: () => branchAction('/api/github', {}, 'Outil GitHub vérifié') }, 'Vérifier de nouveau'));
     const mine = list.filter((br) => br.step?.you).length;
+    // GitHub n'a pas lancé les vérifications : dit une fois pour tout le panneau, avec ce qu'on peut faire en attendant.
+    const idle = list.filter((br) => br.pr?.checks === 'non démarrées');
+    const notStarted = idle.length ? h('div', { class: 'note' },
+      h('p', null, idle.some((br) => br.pr.cause === 'compte')
+        ? `GitHub n'a pas lancé les vérifications de ${idle.length > 1 ? `${idle.length} PR` : 'cette PR'} : ton compte GitHub signale un paiement en échec ou un plafond de dépense atteint pour GitHub Actions. Les branches ne sont pas en cause. `
+        : `GitHub n'a pas lancé les vérifications de ${idle.length > 1 ? `${idle.length} PR` : 'cette PR'}. Les branches ne sont pas en cause. `,
+      h('a', { href: 'https://github.com/settings/billing', target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir la facturation GitHub')),
+      h('p', null, 'En attendant, pour une branche à fusionner, le tableau de bord passe les mêmes contrôles sur cet ordinateur, puis te laisse fusionner. Ton dossier ne change pas : la branche est sortie dans un dossier temporaire.')) : null;
+
+    // Ce que disent les vérifications d'une PR quand elles ne sont pas vertes, et le résultat des contrôles passés ici.
+    function checksNote(pr) {
+      if (!pr) return null;
+      const names = (items) => items.map((x) => x.label).join(', ');
+      const local = pr.local ? h('p', { class: pr.local.ok ? 'muted' : 'problem' },
+        `Contrôles passés sur cet ordinateur à ${new Date(pr.local.at).toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })} : ${pr.local.passed} réussi${pr.local.passed > 1 ? 's' : ''}`,
+        pr.local.blocking.length ? `, en échec : ${pr.local.blocking.map((x) => `${x.label} (${x.summary})`).join(' ; ')}` : '',
+        pr.local.blocking.length && pr.local.ok ? ' — signalé sans bloquer, car la porte de qualité du projet est en mode avertissement' : '',
+        pr.local.warnings.length ? `, avertissement${pr.local.warnings.length > 1 ? 's' : ''} : ${names(pr.local.warnings)}` : '',
+        pr.local.idle ? `, ${pr.local.idle} sans objet pour cette branche` : '',
+        pr.local.missing.length ? `. Non passé${pr.local.missing.length > 1 ? 's' : ''} ici, faute d'outil sur cet ordinateur : ${pr.local.missing.map((x) => `${x.label} (${x.summary})`).join(' ; ')}` : '', '.') : null;
+      // Ce que chaque contrôle en échec ou en avertissement a écrit : c'est là que se lit le problème.
+      const told = pr.local ? [...pr.local.blocking, ...pr.local.warnings].filter((x) => x.details) : [];
+      const more = told.length ? h('details', { class: 'more' }, h('summary', null, 'Voir ce que disent les contrôles'),
+        told.map((x) => h('div', null, h('p', null, h('b', null, x.label), ` — ${x.summary}`), h('pre', { class: 'check-output' }, x.details)))) : null;
+      const ran = pr.checks === 'en échec' ? pr.failed.filter((f) => !f.notStarted) : [];
+      const onGithub = ran.length ? h('div', { class: 'note' }, h('p', null, 'A échoué sur GitHub : ',
+        ran.flatMap((f, i) => [i ? ', ' : '', f.url ? h('a', { href: f.url, target: '_blank', rel: 'noopener noreferrer' }, f.name) : f.name]),
+        '. Relance le fil pour qu\'il corrige, ou ouvre le détail.')) : null;
+      return [onGithub, local, more];
+    }
 
     function actions(br) {
       const open = h('button', { disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: br.name }, `Branche ${br.name} ouverte`) }, 'Ouvrir cette branche');
@@ -318,9 +350,19 @@
       if (key === 'coder') return [relaunch('Relancer le fil', true), br.current ? null : open];
       if (key === 'en-cours') return [relaunch('Relancer le fil', false)];
       if (key === 'fusionner') {
-        return [br.pr && b.github === 'prêt'
-          ? h('button', { class: 'primary', disabled: branchBusy, onclick: async () => { const r = await branchAction('/api/merge', { branch: br.name }, 'PR fusionnée'); if (r?.ok) await branchAction('/api/fetch', {}, null); } }, busyLabel('Fusionner la PR'))
-          : b.pulls ? h('a', { class: 'button-link', href: b.pulls, target: '_blank', rel: 'noopener noreferrer' }, 'Fusionner sur GitHub') : h('span', { class: 'muted' }, 'Fusionne sa PR sur GitHub.')];
+        if (!(br.pr && b.github === 'prêt')) return [b.pulls ? h('a', { class: 'button-link', href: b.pulls, target: '_blank', rel: 'noopener noreferrer' }, 'Fusionner sur GitHub') : h('span', { class: 'muted' }, 'Fusionne sa PR sur GitHub.')];
+        const doMerge = async () => { const r = await branchAction('/api/merge', { branch: br.name }, 'PR fusionnée'); if (r?.ok) await branchAction('/api/fetch', {}, null); };
+        const merge = h('button', { class: 'primary', disabled: branchBusy, onclick: doMerge }, busyLabel('Fusionner la PR'));
+        const verify = (label, primary) => h('button', { class: primary ? 'primary' : null, disabled: branchBusy, onclick: () => branchAction('/api/verify', { branch: br.name }, 'Vérifiée sur cet ordinateur') }, busyLabel(label));
+        // Un contrôle a tourné sur GitHub et refuse : la fusion ne se fait pas d'ici.
+        if (br.pr.checks === 'en échec') return [h('a', { class: 'button-link', href: br.pr.url, target: '_blank', rel: 'noopener noreferrer' }, 'Voir la PR sur GitHub')];
+        // GitHub n'a rien lancé : les mêmes contrôles passent ici, puis la fusion s'ouvre.
+        if (br.pr.checks === 'non démarrées') {
+          if (!br.pr.local?.ok) return [verify(br.pr.local ? 'Vérifier de nouveau' : 'Vérifier sur cet ordinateur', true)];
+          // Porte en mode avertissement : un problème bloquant est signalé sans bloquer. La fusion reste possible, mais plus mise en avant.
+          return br.pr.local.blocking.length ? [h('button', { disabled: branchBusy, onclick: doMerge }, busyLabel('Fusionner quand même'))] : [merge];
+        }
+        return [merge];
       }
       return [br.current ? null : open];
     }
@@ -333,6 +375,7 @@
       h('p', { class: 'branch-here' }, 'Branche ouverte sur cet ordinateur : ', h('b', null, b.current ?? 'aucune'), b.onBase ? ' (la branche principale)' : null,
         !b.onBase && b.base ? [' ', h('button', { class: 'link', disabled: branchBusy, onclick: () => branchAction('/api/checkout', { branch: b.base }, `Retour sur ${b.base}`) }, `Revenir sur ${b.base}`)] : null),
       behind,
+      notStarted,
       pending && b.onBase ? h('div', { class: 'note' }, 'Des approbations ou des statuts de specs sont modifiés sur la branche principale : ils partiront avec ton prochain envoi habituel.') : null,
       pending && !b.onBase && !list.some((br) => br.current) ? h('div', { class: 'note' }, 'Des changements de cette branche ne sont pas encore envoyés. ',
         h('button', { class: 'primary', disabled: branchBusy, onclick: () => branchAction('/api/send', {}, 'Envoyé') }, busyLabel('Envoyer'))) : null,
@@ -349,12 +392,16 @@
           h('span', { class: `pill ${br.step?.you ? 'warn' : 'neutral'}` }, br.step?.you ? `à toi : ${br.step.label}` : br.step?.label ?? ''),
           br.current ? h('span', { class: 'pill good' }, 'ouverte') : null,
           br.pr ? h('a', { href: br.pr.url, target: '_blank', rel: 'noopener noreferrer' }, `PR #${br.pr.number}`) : null,
-          br.pr && br.pr.checks !== 'aucune' ? h('span', { class: `pill ${br.pr.checks === 'réussies' ? 'good' : br.pr.checks === 'en échec' ? 'bad' : 'neutral'}` }, `vérifications ${br.pr.checks}`) : null,
+          br.pr && br.pr.checks !== 'aucune' ? h('span', { class: `pill ${br.pr.checks === 'réussies' ? 'good' : br.pr.checks === 'en échec' ? 'bad' : br.pr.checks === 'non démarrées' ? 'warn' : 'neutral'}` },
+            br.pr.checks === 'non démarrées' ? 'vérifications non lancées par GitHub' : `vérifications ${br.pr.checks}`) : null,
+          br.pr?.local ? h('span', { class: `pill ${!br.pr.local.ok ? 'bad' : br.pr.local.blocking.length ? 'warn' : 'good'}` },
+            !br.pr.local.ok ? 'en échec sur cet ordinateur' : br.pr.local.blocking.length ? 'vérifiée ici : un problème signalé' : 'vérifiée sur cet ordinateur') : null,
           br.thread ? h('a', { href: br.thread, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir le fil') : null,
           h('span', { class: 'muted' }, dateOf(br.date))),
         h('div', { class: 'branch-body' },
           br.specs.length ? h('ul', { class: 'branch-specs' }, br.specs.map((sp) => h('li', null, h('span', { class: `pill st-${slug(sp.statut)}` }, sp.statut), ' ', h('b', null, sp.id), ` ${sp.titre ?? ''}`))) : null,
-          br.step?.text ? h('p', { class: 'muted' }, br.current && pending ? 'Ton approbation est prête : envoie-la pour que le fil continue.' : br.step.text) : null),
+          br.step?.text ? h('p', { class: 'muted' }, br.current && pending ? 'Ton approbation est prête : envoie-la pour que le fil continue.' : br.step.text) : null,
+          checksNote(br.pr)),
         h('div', { class: 'actions' }, actions(br)))))
         : h('p', { class: 'muted' }, 'Aucune branche distante ne porte de spec pour l\'instant. Clique sur Actualiser après le passage d\'un fil.'),
       github);

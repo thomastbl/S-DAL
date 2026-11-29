@@ -148,6 +148,11 @@ ses propres garde-fous. Ce dépôt sert aussi de catalogue de plugins (`.claude-
   défaut encore, il te donne le message à coller. Le texte envoyé est fixé par le tableau de bord, jamais par la page.
 - **Outil GitHub (`gh`), facultatif** : il sert à afficher l'état des PR et à les fusionner d'ici.
   `winget install --id GitHub.cli`, puis `gh auth login`.
+- **Vérifications de la PR** : si un contrôle a tourné sur GitHub et refuse, le panneau le nomme et ne fusionne pas.
+  Si GitHub n'a rien lancé (paiement en échec, plafond de dépense de GitHub Actions), il le dit et propose *Vérifier
+  sur cet ordinateur* : la branche, fusionnée avec la branche principale, est sortie dans un dossier temporaire et
+  `node checks/run.mjs` y tourne. Le verdict vaut tant que ni la branche ni la branche principale ne bougent. Une
+  branche qui modifie des fichiers protégés ne se vérifie pas d'ici.
 - **En parallèle** : dans un fil cloud, les specs sont numérotées par l'heure (`SPEC-AAMMJJHHMMSS`), et chaque
   approbation est un fichier à part (`docs/quality/approvals/SPEC-….json`) : deux branches se fusionnent sans conflit.
   `specs.numbering` vaut `auto` (par l'heure dans le cloud, en suite ailleurs), `suite` ou `horodatage`.

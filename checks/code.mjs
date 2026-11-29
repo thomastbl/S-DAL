@@ -2,7 +2,7 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join, posix, sep } from 'node:path';
 import {
-  ROOT, read, exists, sh, listFiles, ok, fail, skipped, writeLog, findCycles, langOf, stackFiles, stackPrefix,
+  ROOT, read, exists, sh, hasTool, listFiles, ok, fail, skipped, writeLog, findCycles, langOf, stackFiles, stackPrefix,
   stripCode, matchGlob, isTestFile, isProtected, SECRET_PATTERNS, BUILD_DIRS,
 } from './lib.mjs';
 import { buildIndex, filesInDir, KEYWORDS } from './index.mjs';
@@ -239,15 +239,25 @@ const duplication = {
 /* ---------- commandes de la pile : lint, types, tests, sécurité, performance ---------- */
 
 const durations = new Map();
-const NOT_FOUND = /canceled due to missing packages|command not found|not recognized as an internal|could not determine executable|No such file or directory|introuvable|ENOENT|No module named/i;
+const NOT_FOUND = /canceled due to missing packages|command not found|not recognized as an internal|pas reconnu en tant que commande|could not determine executable|No such file or directory|introuvable|ENOENT|No module named/i;
+/**
+ * Le premier outil d'une commande (« a x && b y » → a, puis b) qui n'est pas installé, ou null. L'interpréteur de Windows
+ * répond « code 1 » et une phrase dans la langue du système quand un outil manque : on ne se fie donc pas au message.
+ */
+function missingTool(command) {
+  const BUILTIN = new Set(['cd', 'echo', 'set', 'export', 'test', 'exit', 'if', 'for', 'call', 'true', 'false']);
+  const tools = command.split(/&&|\|\||;/).map((part) => part.trim().split(/\s+/)[0]).filter((t) => /^[\w.-]+$/.test(t) && !BUILTIN.has(t));
+  return [...new Set(tools)].find((t) => !hasTool(t)) ?? null;
+}
 
 function runCommand(kind, stack, command, { timeout = 600_000 } = {}) {
   const cwd = join(ROOT, stack.path || '.');
   const r = sh(command, { cwd, timeout, env: { CI: process.env.CI ?? '1' } });
   if (r.code === 0) { if (kind === 'tests') durations.set(stack, r.ms); return ok(`${kind} : ok (${(r.ms / 1000).toFixed(1)} s)`); }
   const tail = r.out.split('\n').filter((l) => l.trim()).slice(-25).join('\n');
-  if ((r.code === 127 || NOT_FOUND.test(tail)) && !/\berror\b.*:\d+/i.test(tail)) {
-    const hint = `outil absent pour « ${command.split(' ')[0]} »${stack.install ? ` — installer : ${stack.install}` : ''}`;
+  const absent = missingTool(command);
+  if (absent || ((r.code === 127 || NOT_FOUND.test(tail)) && !/\berror\b.*:\d+/i.test(tail))) {
+    const hint = `outil absent pour « ${absent ?? command.split(' ')[0]} »${stack.install ? ` — installer : ${stack.install}` : ''}`;
     return process.env.CI ? fail(hint, tail) : skipped(hint);
   }
   if (kind === 'tests') durations.set(stack, r.ms);
