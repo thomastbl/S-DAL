@@ -2,7 +2,10 @@
 // branche distante. Ce module les liste, ouvre une branche pour que l'humain approuve sa spec dans le tableau de bord,
 // puis renvoie l'approbation. Réservé à l'humain : seul le tableau de bord l'appelle.
 import { spawnSync } from 'node:child_process';
-import { ROOT, SPEC_DIR, APPROVALS_DIR, ROADMAP_FILE, frontmatter, parseRoadmap } from '../checks/lib.mjs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ROOT, SPEC_DIR, APPROVALS_DIR, ROADMAP_FILE, frontmatter, parseRoadmap, isProtected } from '../checks/lib.mjs';
 
 const git = (args, { timeout = 20_000 } = {}) => {
   const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', timeout, windowsHide: true, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
@@ -23,19 +26,53 @@ function githubTool(force = false) {
   else ghState = gh(['auth', 'status'], { timeout: 15_000 }).ok ? 'prêt' : 'déconnecté';
   return ghState;
 }
+/* ---- Vérifications d'une PR. « En échec » recouvre deux choses très différentes : un contrôle qui a tourné et qui
+        refuse, ou un contrôle que GitHub n'a jamais lancé (paiement en échec, plafond de dépense atteint). Dans le second
+        cas la branche n'est pas en cause : on le dit, et le tableau de bord peut passer les mêmes contrôles ici. */
+const BAD = ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STARTUP_FAILURE'];
+const NOT_STARTED = /job was not started because/i;
+const ACCOUNT = /payments? (have )?failed|spending limit|billing|account is locked/i;
+const startCache = new Map();   // identifiant de contrôle → message de GitHub s'il n'a pas démarré, '' sinon (ne change plus ensuite)
+function whyNotStarted(detailsUrl) {
+  const id = (String(detailsUrl ?? '').match(/\/job\/(\d+)/) ?? String(detailsUrl ?? '').match(/\/runs\/(\d+)(?:$|[?#])/) ?? [])[1];
+  if (!id) return '';
+  if (startCache.has(id)) return startCache.get(id);
+  const r = gh(['api', `repos/{owner}/{repo}/check-runs/${id}/annotations`], { timeout: 20_000 });
+  if (!r.ok) return '';   // pas de réponse : on ne conclut rien, et on redemandera
+  let notes = [];
+  try { notes = JSON.parse(r.out); } catch { notes = []; }
+  const message = (Array.isArray(notes) ? notes : []).map((n) => String(n?.message ?? '')).find((m) => NOT_STARTED.test(m)) ?? '';
+  startCache.set(id, message);
+  return message;
+}
+/** Verdicts des vérifications passées sur cet ordinateur, par enregistrement de tête : valables tant que la branche ne bouge pas. */
+const verdicts = new Map();
 /** Les PR ouvertes, par nom de branche. */
 function openPullRequests() {
   if (githubTool() !== 'prêt') return {};
-  const r = gh(['pr', 'list', '--state', 'open', '--limit', '60', '--json', 'number,headRefName,title,url,isDraft,statusCheckRollup']);
+  const r = gh(['pr', 'list', '--state', 'open', '--limit', '60', '--json', 'number,headRefName,headRefOid,title,url,isDraft,statusCheckRollup']);
   if (!r.ok) return {};
   let list = [];
   try { list = JSON.parse(r.out); } catch { list = []; }
   const byBranch = {};
+  const remote = remoteName();
+  const baseSha = remote ? git(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${defaultBranch(remote)}`]).out : '';
+  // Un verdict passé ici ne vaut que si ni la branche ni la branche principale n'ont bougé depuis.
+  const localOf = (sha) => { const v = verdicts.get(sha); return v && v.base === baseSha ? v : null; };
   for (const pr of list) {
-    const runs = (pr.statusCheckRollup ?? []).map((c) => String(c.conclusion || c.state || c.status || '').toUpperCase());
-    const checks = !runs.length ? 'aucune' : runs.some((c) => ['FAILURE', 'ERROR', 'CANCELLED', 'TIMED_OUT', 'STARTUP_FAILURE'].includes(c)) ? 'en échec'
-      : runs.every((c) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(c)) ? 'réussies' : 'en cours';
-    byBranch[pr.headRefName] = { number: pr.number, title: pr.title, url: pr.url, draft: Boolean(pr.isDraft), checks };
+    const rollup = pr.statusCheckRollup ?? [];
+    const stateOf = (c) => String(c.conclusion || c.state || c.status || '').toUpperCase();
+    const failed = rollup.filter((c) => BAD.includes(stateOf(c))).slice(0, 8)
+      .map((c) => ({ name: c.name ?? c.context ?? 'contrôle', url: c.detailsUrl ?? c.targetUrl ?? null }));
+    let checks = !rollup.length ? 'aucune' : failed.length ? 'en échec'
+      : rollup.every((c) => ['SUCCESS', 'NEUTRAL', 'SKIPPED'].includes(stateOf(c))) ? 'réussies' : 'en cours';
+    let cause = null;
+    if (failed.length) {
+      for (const f of failed) f.notStarted = whyNotStarted(f.url);
+      if (failed.every((f) => f.notStarted)) { checks = 'non démarrées'; cause = failed.some((f) => ACCOUNT.test(f.notStarted)) ? 'compte' : 'autre'; }
+    }
+    byBranch[pr.headRefName] = { number: pr.number, title: pr.title, url: pr.url, draft: Boolean(pr.isDraft), checks, cause, sha: pr.headRefOid ?? null,
+      failed: failed.map((f) => ({ name: f.name, url: f.url, notStarted: Boolean(f.notStarted) })), local: localOf(pr.headRefOid) };
   }
   return byBranch;
 }
@@ -267,6 +304,68 @@ export function nudgeThread(branch) {
   return { ok: false, error: `Le fil n'a pas pu être relancé d'ici (${why}). Ouvre le fil dans Claude Code et colle-lui le message ci-dessous.`, copy: body, thread: session ? `https://claude.ai/code/${session}` : null };
 }
 
+/**
+ * Passe sur cet ordinateur les contrôles que GitHub aurait passés sur la PR : la branche est sortie dans un dossier
+ * temporaire (le dossier du projet ne bouge pas), « node checks/run.mjs » y tourne, puis le dossier est retiré.
+ * Sert quand GitHub n'a pas lancé ses vérifications. Le verdict vaut pour l'enregistrement vérifié, pas pour la suite.
+ */
+export function verifyBranch(branch) {
+  if (!BRANCH.test(String(branch))) return { ok: false, error: 'Nom de branche invalide.' };
+  const remote = remoteName();
+  if (!remote) return { ok: false, error: 'Ce projet n\'est relié à aucun dépôt distant.' };
+  const base = defaultBranch(remote);
+  git(['fetch', '--quiet', remote, branch], { timeout: 60_000 });
+  const ref = `refs/remotes/${remote}/${branch}`;
+  const sha = git(['rev-parse', '--verify', '--quiet', ref]).out;
+  if (!sha) return { ok: false, error: `La branche ${branch} est introuvable. Actualise la liste.` };
+  git(['fetch', '--quiet', remote, base], { timeout: 60_000 });
+  const baseSha = git(['rev-parse', '--verify', '--quiet', `refs/remotes/${remote}/${base}`]).out;
+  if (!baseSha) return { ok: false, error: `La branche principale ${base} est introuvable sur le dépôt distant.` };
+  // Une branche qui change les contrôles eux-mêmes ne peut pas être son propre juge : celle-là se relit sur GitHub.
+  const changed = git(['diff', '--name-only', `${remote}/${base}...${sha}`]).out.split('\n').filter(Boolean);
+  const guarded = changed.filter((f) => isProtected(f) && !f.startsWith(`${APPROVALS_DIR}/`));
+  if (guarded.length) return { ok: false, error: `Cette branche modifie des fichiers protégés de S-DAL (${guarded.slice(0, 3).join(', ')}${guarded.length > 3 ? '…' : ''}) : elle ne se vérifie pas d'ici. Relis-la sur GitHub.` };
+
+  const pr = githubTool() === 'prêt' ? prOf(branch) : null;
+  let body = '';
+  if (pr) { try { body = JSON.parse(gh(['pr', 'view', String(pr.number), '--json', 'body']).out).body ?? ''; } catch { body = ''; } }
+  const dir = mkdtempSync(join(tmpdir(), 's-dal-verif-'));
+  let report = null; let status = null; let trouble = '';
+  try {
+    const add = git(['worktree', 'add', '--detach', '--force', dir, sha], { timeout: 180_000 });
+    if (!add.ok) return { ok: false, error: `La branche n'a pas pu être sortie dans un dossier temporaire : ${lastLines(add.err)}` };
+    // Comme sur GitHub, on juge le résultat de la fusion avec la branche principale, pas la branche seule :
+    // les contrôles qui tournent sont alors ceux de la branche principale. Cette fusion reste dans le dossier temporaire.
+    const merged = spawnSync('git', ['-c', 'user.name=S-DAL', '-c', 'user.email=s-dal@localhost', 'merge', '--no-verify', '--no-edit', '--quiet', baseSha],
+      { cwd: dir, encoding: 'utf8', timeout: 120_000, windowsHide: true });
+    if (merged.status !== 0) return { ok: false, error: `Cette branche ne se fusionne pas proprement avec ${base} : elle modifie les mêmes lignes qu'un changement arrivé depuis. Relance son fil pour qu'il se mette à jour.` };
+    const env = { ...process.env, PR_TITLE: pr?.title ?? '', PR_BODY: body, GITHUB_HEAD_REF: branch };
+    if (remote === 'origin') env.GITHUB_BASE_REF = base;
+    for (const k of ['CI', 'GITHUB_ACTIONS', 'GITHUB_STEP_SUMMARY', 'CLAUDE_PROJECT_DIR']) delete env[k];
+    const r = spawnSync(process.execPath, [join(dir, 'checks', 'run.mjs')], { cwd: dir, encoding: 'utf8', timeout: 20 * 60_000, windowsHide: true, env });
+    status = r.status;
+    trouble = r.error ? String(r.error.message) : lastLines(r.stderr ?? '');
+    try { report = JSON.parse(readFileSync(join(dir, '.claude', 'state', 'last-checks.json'), 'utf8')); } catch { report = null; }
+  } finally {
+    git(['worktree', 'remove', '--force', dir], { timeout: 60_000 });
+    try { rmSync(dir, { recursive: true, force: true }); } catch { /* le système le nettoiera */ }
+    git(['worktree', 'prune']);
+  }
+  if (!report) return { ok: false, error: `Les contrôles n'ont pas pu tourner ici${trouble ? ` : ${trouble}` : '.'}` };
+  // Le détail d'un contrôle est ce qu'il a écrit : on le garde court, sans le chemin du journal, resté dans le dossier retiré.
+  const detail = (x) => String(x.details ?? '').split('\n').filter((l) => !/^Journal complet/.test(l)).join('\n').trim().slice(0, 3000);
+  const pick = (st) => report.results.filter((x) => x.state === st).map((x) => ({ label: x.label, summary: x.summary, details: detail(x) }));
+  // Un contrôle « ignoré » l'est soit parce qu'il n'a rien à juger ici (aucune spec, aucune commande), soit parce que
+  // son outil manque sur cet ordinateur : seul le second cas est un trou dans la vérification, et il est nommé.
+  const skipped = pick('ignoré');
+  const verdict = { ok: status === 0, at: new Date().toISOString(), sha, base: baseSha, mode: report.mode,
+    passed: report.results.filter((x) => x.state === 'ok').length, missing: skipped.filter((x) => /^outil absent/.test(x.summary)),
+    idle: skipped.filter((x) => !/^outil absent/.test(x.summary)).length, warnings: pick('avertissement'), blocking: pick('échec') };
+  verdicts.set(sha, verdict);
+  if (!verdict.ok) return { ok: false, verdict, error: `Vérification en échec sur cet ordinateur : ${verdict.blocking.map((x) => x.label).join(', ') || 'voir le détail'}.` };
+  return { ok: true, verdict, branch };
+}
+
 /** Fusionne la PR d'une branche dont toutes les specs sont terminées. */
 export function mergePullRequest(branch) {
   if (!BRANCH.test(String(branch))) return { ok: false, error: 'Nom de branche invalide.' };
@@ -278,7 +377,17 @@ export function mergePullRequest(branch) {
   const specs = specsOf(`${remote}/${branch}`, `${remote}/${base}`);
   const open = specs.filter((sp) => !['terminée', 'abandonnée'].includes(sp.statut)).map((sp) => `${sp.id} (${sp.statut})`);
   if (open.length) return { ok: false, error: `Fusion refusée : ${open.join(', ')} n'est pas terminée sur cette branche.` };
-  if (pr.checks === 'en échec') return { ok: false, error: 'Fusion refusée : les vérifications automatiques de la PR sont en échec. Regarde la PR sur GitHub.' };
-  const r = gh(['pr', 'merge', String(pr.number), '--merge'], { timeout: 60_000 });
+  if (pr.checks === 'en échec') {
+    const names = pr.failed.filter((f) => !f.notStarted).map((f) => f.name).join(', ');
+    return { ok: false, error: `Fusion refusée : ${names || 'une vérification'} a échoué sur GitHub. Ouvre la PR pour lire le détail.` };
+  }
+  if (pr.checks === 'non démarrées' && pr.local && !pr.local.ok) {
+    return { ok: false, error: `Fusion refusée : les contrôles passés sur cet ordinateur sont en échec (${pr.local.blocking.map((x) => x.label).join(', ') || 'voir le détail'}). Relance le fil pour qu'il corrige.` };
+  }
+  if (pr.checks === 'non démarrées' && !pr.local?.ok) {
+    return { ok: false, error: 'GitHub n\'a pas lancé les vérifications de cette PR. Clique d\'abord sur « Vérifier sur cet ordinateur ».' };
+  }
+  // La fusion ne vaut que pour l'enregistrement regardé : si la branche a bougé entre-temps, GitHub refuse.
+  const r = gh(['pr', 'merge', String(pr.number), '--merge', ...(pr.sha ? ['--match-head-commit', pr.sha] : [])], { timeout: 60_000 });
   return r.ok ? { ok: true, pr: pr.number } : { ok: false, error: `Fusion refusée par GitHub : ${lastLines(r.err)}` };
 }
