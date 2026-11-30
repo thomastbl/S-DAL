@@ -42,7 +42,7 @@
   function cardRules(t) {
     const n = t.files.length;
     const unread = t.files.filter((f) => !seen.has(`${f.file}:${f.hash}`)).length;
-    return h('article', { class: 'card todo' },
+    return h('article', { class: 'card todo', 'data-key': 'todo:regles' },
       h('h3', null, n > 1 ? `${n} fichiers de règles ont changé` : 'Un fichier de règles a changé'),
       h('p', null, 'Ce sont les règles que Claude n\'a pas le droit de changer seul. Regarde ce qui a changé, puis valide si c\'est toi qui l\'as voulu (une mise à jour de S-DAL, un réglage) ou si tu comprends le changement. Dans le doute, ne valide pas et demande à Claude de t\'expliquer.'),
       h('ul', { class: 'rules' }, t.files.map((f) => h('li', null,
@@ -56,7 +56,7 @@
 
   function cardQuestion(t) {
     const draft = `Pour « ${t.titre} » (${t.spec}) :\n${t.questions.length ? t.questions.map((q) => `${q.id} — `).join('\n') : 'D\'accord, vas-y.'}`;
-    return h('article', { class: 'card todo' },
+    return h('article', { class: 'card todo', 'data-key': `todo:question:${t.spec}` },
       h('h3', null, `Claude a besoin de toi pour « ${t.titre} »`),
       t.demande ? h('p', { class: 'asked' }, 'Ta demande : ', h('q', null, t.demande)) : null,
       t.raisons.length ? h('ul', { class: 'plain' }, t.raisons.map((r) => h('li', null, r))) : null,
@@ -75,7 +75,7 @@
         t.pr.checks === 'non démarrées' ? 'vérifications GitHub non lancées' : `vérifications GitHub ${t.pr.checks}`) : null,
       t.pr?.local ? h('span', { class: `pill ${t.pr.local.ok ? 'good' : 'bad'}` }, t.pr.local.ok ? 'vérifié sur cet ordinateur' : 'en échec sur cet ordinateur') : null,
     ].filter(Boolean);
-    return h('article', { class: 'card todo' },
+    return h('article', { class: 'card todo', 'data-key': `todo:fusion:${t.branch ?? t.specs.join('+')}` },
       h('h3', null, `« ${t.titre} » est prêt`),
       t.objectif ? h('p', null, t.objectif) : null,
       facts.length ? h('div', { class: 'facts-row' }, facts) : null,
@@ -92,7 +92,7 @@
   }
 
   function cardChecks(t) {
-    return h('article', { class: 'card todo' },
+    return h('article', { class: 'card todo', 'data-key': 'todo:controles' },
       h('h3', null, t.items.length > 1 ? `${t.items.length} contrôles sont rouges` : 'Un contrôle est rouge'),
       h('ul', { class: 'plain' }, t.items.map((i) => h('li', null, h('b', null, i.label), ` — ${i.summary}`))),
       h('p', { class: 'muted' }, 'Claude ne travaille sur rien en ce moment : demande-lui de corriger. Le message est prêt.'),
@@ -102,7 +102,7 @@
   }
 
   function cardBehind(t) {
-    return h('article', { class: 'card todo' },
+    return h('article', { class: 'card todo', 'data-key': 'todo:retard' },
       h('h3', null, 'Ton dossier a du retard sur GitHub'),
       h('p', null, `${plural(t.behind, 'changement fusionné n\'est', 'changements fusionnés ne sont')} pas encore sur cet ordinateur. Tant que ton dossier n'est pas à jour, ce tableau de bord montre l'ancien état du projet.`),
       h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: update }, working('Mettre à jour ce dossier', 'update'))));
@@ -142,7 +142,7 @@
     const detail = w.stage.key === 'code' && tasks.total ? `${tasks.done} sur ${plural(tasks.total, 'tâche', 'tâches')}.`
       : w.stage.key === 'relecture' && w.review ? `Première relecture : ${w.review.score}/100${w.review.bloquants ? `, ${plural(w.review.bloquants, 'point à corriger', 'points à corriger')}` : ''}. Claude corrige, puis refait relire.`
         : w.stage.key === 'fusion' ? 'Voir « À toi », plus haut.' : w.stage.key === 'question' ? 'Voir « À toi », plus haut.' : '';
-    return h('article', { class: `card work${mine ? ' mine' : ''}` },
+    return h('article', { class: `card work${mine ? ' mine' : ''}`, 'data-key': `work:${w.id}` },
       h('div', { class: 'work-head' },
         h('h3', null, w.titre, ' ', h('span', { class: 'ref' }, w.id)),
         h('span', { class: `pill ${mine ? 'warn' : 'agent'}` }, mine ? 'à toi' : 'Claude travaille')),
@@ -159,7 +159,7 @@
     const hl = view.health;
     const count = (f) => { const bad = f.items.filter((i) => i.state === 'rouge').length; const warn = f.items.filter((i) => i.state === 'avert').length;
       return bad ? plural(bad, 'rouge', 'rouges') : warn ? plural(warn, 'avertissement', 'avertissements') : f.items.every((i) => i.state === 'ignore') ? 'sans objet pour l\'instant' : 'vert'; };
-    return h('section', { class: 'block', 'aria-labelledby': 'h-sante' },
+    return h('section', { class: 'block', 'aria-labelledby': 'h-sante', 'data-key': 'controles' },
       h('div', { class: 'block-head' }, h('h2', { id: 'h-sante' }, 'Contrôles'),
         h('button', { disabled: Boolean(busy) || hl.running, onclick: runChecks }, hl.running ? 'Contrôles en cours…' : hl.state === 'inconnu' ? 'Lancer les contrôles' : 'Relancer les contrôles')),
       h('div', { class: 'card health' },
@@ -193,41 +193,45 @@
   ];
   function sectionHelp() {
     const empty = !view.work.length && !view.done.length && !view.archived;
-    return h('section', { class: 'block' }, fold('aide', 'Comment ça marche', empty,
+    return h('section', { class: 'block', 'data-key': 'aide' }, fold('aide', 'Comment ça marche', empty,
       h('ol', { class: 'how' }, HOW.map(([title, text], i) => h('li', null, h('span', { class: 'num', 'aria-hidden': 'true' }, String(i + 1)), h('div', null, h('b', null, title), h('p', { class: 'muted' }, text)))))));
   }
   function sectionSettings() {
     if (!settingsOpen) return null;
-    return h('section', { class: 'block', id: 'reglages' }, modeChoice('simple'),
+    return h('section', { class: 'block', id: 'reglages', 'data-key': 'reglages' }, modeChoice('simple'),
       h('p', { class: 'muted' }, 'Les autres réglages (niveau de chaque contrôle, modèle du reviewer, seuils) et la vue détaillée des specs sont dans le tableau de bord complet.'));
   }
 
   /* ------------------------------------------------------------ rendu */
-  // Chaque rendu reconstruit la page. Pour ne pas renvoyer le clavier en haut, on note où était le focus (la suite des
-  // positions depuis la zone principale) et on le remet au même endroit, ou à défaut sur la zone principale.
+  // Chaque rendu reconstruit la page. Pour ne pas renvoyer le clavier en haut, on note où était le focus : la carte
+  // (data-key) et le libellé du bouton. On ne le remet que sur ce même bouton de cette même carte ; s'il n'existe plus,
+  // le focus va sur la zone principale, jamais sur un bouton voisin qui déclencherait autre chose.
+  let wanted = null;
+  const labelOf = (el) => `${el.tagName}|${el.getAttribute('aria-label') ?? (el.tagName === 'INPUT' ? el.closest('label')?.textContent : el.textContent) ?? ''}`.trim();
   function focusPath() {
-    const root = $('view'); let el = document.activeElement;
-    if (!el || el === root || !root.contains(el)) return null;
-    const path = [];
-    for (; el !== root; el = el.parentElement) path.unshift([...el.parentElement.children].indexOf(el));
-    return { path, tag: document.activeElement.tagName };
+    const el = document.activeElement;
+    const zone = el?.closest?.('[data-key]');
+    return zone && $('app').contains(el) ? { zone: zone.dataset.key, label: labelOf(el) } : null;
   }
   function restoreFocus(keep) {
     if (!keep) return;
-    let el = $('view');
-    for (const i of keep.path) el = el?.children[i];
-    if (el && el.tagName === keep.tag && !el.disabled) el.focus(); else $('view').focus();
+    const zone = [...document.querySelectorAll('[data-key]')].find((z) => z.dataset.key === keep.zone);
+    const el = zone && [...zone.querySelectorAll('button, a, input, summary')].find((x) => labelOf(x) === keep.label && !x.disabled);
+    // Pendant une action, le bouton est désactivé et son libellé change : on réessaiera au rendu qui suit l'action.
+    wanted = el || !busy ? null : keep;
+    (el ?? $('view')).focus();
   }
+
   function render() {
     if (!view) return;
     const name = view.project?.name || 'Projet';
     $('project-name').textContent = name;
+    const keep = focusPath() ?? wanted;
     document.title = `${view.todo.length ? `(${view.todo.length}) ` : ''}${name} — tableau de bord`;
     $('top-actions').replaceChildren(
       h('button', { disabled: Boolean(busy), onclick: reload }, working('Actualiser', 'fetch')),
       h('button', { 'aria-expanded': settingsOpen ? 'true' : 'false', onclick: () => { settingsOpen = !settingsOpen; render(); if (settingsOpen) $('reglages')?.scrollIntoView({ block: 'start' }); } }, 'Réglages'));
     const hd = view.headline;
-    const keep = focusPath();
     $('view').replaceChildren(...[
       modeNotice(render),
       h('section', { class: `hero tone-${hd.tone}` }, h('h1', null, hd.text), hd.sub ? h('p', null, hd.sub) : null),

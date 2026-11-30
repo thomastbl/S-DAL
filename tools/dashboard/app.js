@@ -586,6 +586,7 @@
   async function saveSettings() {
     const r = await act(() => api('/api/settings', { changes: pending }), 'Réglages enregistrés. Redémarre Claude Code.');
     if (r) { pending = {}; settings = null; }
+    if (r?.warning) toast(r.warning, true);
     await refresh();
   }
 
