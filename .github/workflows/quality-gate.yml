@@ -74,3 +74,7 @@ jobs:
           PR_TITLE: ${{ github.event.pull_request.title }}
           PR_BODY: ${{ github.event.pull_request.body }}
         run: node checks/run.mjs
+
+      - name: Plugin régénéré et version relevée
+        if: hashFiles('scripts/build-plugin.mjs') != ''
+        run: node scripts/build-plugin.mjs --check

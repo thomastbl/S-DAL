@@ -26,11 +26,30 @@ et protège son propre dossier.
    ordinateur ; le projet doit être en version 12 ou plus récente pour que le plugin le sache.
 3. **Un garde-fou introuvable ou en panne refuse l'action** au lieu de la laisser passer.
 
-## Installer
+## Installer (une seule fois)
 
-1. Sur claude.ai : *Customize > Plugins > Add > Upload plugin*, et choisis `s-dal-plugin.zip`.
-2. Dans ton projet Claude Code : *Project settings > Plugins*, active `s-dal`.
-3. Les réglages s'appliquent aux **nouveaux** fils.
+Le plugin s'installe depuis ce dépôt GitHub, qui sert de catalogue : il se met ensuite à jour tout seul.
+
+1. Sur claude.ai : *Customize > Plugins*, puis *Add > Add marketplace*. Saisis `thomastbl/S-DAL` et valide.
+2. Sur la ligne du catalogue `s-dal` qui apparaît, active *Sync automatically*. Installe le plugin `s-dal` s'il ne
+   l'est pas déjà.
+3. Si tu avais installé l'ancien fichier `s-dal-plugin.zip`, supprime cette copie : elle ne se met jamais à jour.
+4. Dans chaque projet qui l'utilise : *Project settings > Plugins*, active `s-dal`. Il vaut pour les **nouveaux** fils.
+
+Pour forcer une mise à jour sans attendre : *Check for updates* (ou *Update*) sur le catalogue.
+
+Dans Claude Code sur ton ordinateur, si tu en as besoin hors du dépôt :
+
+```
+/plugin install s-dal --marketplace thomastbl/S-DAL
+```
+
+## Mise à jour automatique
+
+Ceux qui ont installé le plugin depuis le catalogue reçoivent une nouvelle version dès que son numéro monte sur la
+branche principale. Ce numéro est relevé par la machine, pas à la main : `node scripts/build-plugin.mjs` régénère le
+plugin et relève la version si son contenu diffère de la branche principale, et la porte de qualité refuse une PR qui
+modifie le plugin sans relever sa version.
 
 ## Travailler dans un fil
 
