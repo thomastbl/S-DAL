@@ -6,6 +6,7 @@ import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const SKIP = new Set(['.git', 'node_modules']);
@@ -23,8 +24,12 @@ before(async () => {
   cleanConfig = readFileSync(configFile, 'utf8');
 });
 after(() => rmSync(dir, { recursive: true, force: true }));
+// CLAUDE.md et .claude/settings.json sont régénérés d'après le mode : après un test qui a basculé en mode simple,
+// remettre la configuration ne suffit pas, il faut aussi régénérer ces fichiers pour repartir d'un dossier cohérent.
+const regenerate = () => spawnSync(process.execPath, [join(dir, 'scripts', 'configure.mjs')], { cwd: dir, encoding: 'utf8', timeout: 120_000 });
 beforeEach(() => {
   writeFileSync(configFile, cleanConfig);
+  assert.equal(regenerate().status, 0, 'la régénération des fichiers dérivés a échoué');
   rmSync(join(dir, 'tools', 'intrus.mjs'), { force: true });
   for (const f of ['risk-grid.md', 'false-positives.md']) cpSync(join(TEMPLATE, 'docs', 'quality', f), join(dir, 'docs', 'quality', f));
   governance.relock(lib.loadConfig({ fresh: true }));
@@ -39,6 +44,19 @@ test('changer de mode : le réglage est écrit et le verrou suit, rien ne reste 
   assert.deepEqual(pending(), []);
   assert.equal(setMode('complet').ok, true);
   assert.equal(config().mode, 'complet');
+  assert.deepEqual(pending(), []);
+});
+
+test('changer de mode réécrit les consignes données à Claude, et revenir en arrière les remet à l\'identique', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  const derived = () => ['CLAUDE.md', join('.claude', 'settings.json')].map((f) => readFileSync(join(dir, f), 'utf8'));
+  const before = derived();
+  assert.match(before[0], /Mode \*\*complet\*\*/);
+  assert.equal(setMode('simple').ok, true);
+  assert.match(derived()[0], /Mode \*\*simple\*\*/);
+  assert.deepEqual(pending(), [], 'les fichiers régénérés par la bascule ne restent pas à valider');
+  assert.equal(setMode('complet').ok, true);
+  assert.deepEqual(derived(), before);
   assert.deepEqual(pending(), []);
 });
 
