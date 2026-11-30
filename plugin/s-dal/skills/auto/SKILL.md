@@ -48,6 +48,8 @@ n'est pas développeur : tu lui parles sans jargon, et tu ne lui demandes jamais
    - **2** : il faut l'avis de l'humain. Pose-lui les questions affichées (une ou deux), en langage courant, avec les
      réponses possibles et ce que tu ferais par défaut, puis **arrête-toi**. Quand il a répondu : note sa réponse en
      section 9 (`- [x] **Q1** … — Réponse : …`), ajuste les sections 1 à 5, et relance la commande avec les mêmes notes.
+     Si la commande dit que les garde-fous ne tournent pas, elle ne validera rien à sa place : demande à l'humain de
+     valider lui-même la spec (tableau de bord ou `node tools/approve.mjs SPEC-NNNN`).
 5. Tu ne coches jamais une question à la place de l'humain, et tu ne baisses pas une note pour passer : une note se
    justifie par ce que le changement fait vraiment (suppression de données : réversibilité 4 ou 5).
 

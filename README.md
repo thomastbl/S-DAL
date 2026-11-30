@@ -153,7 +153,8 @@ un ADR n'est écrit que pour un vrai choix d'architecture.
 
 **Ce qui devient plus strict**, pour compenser l'absence de ta relecture de la spec :
 
-- Sans spec validée, l'écriture de code est refusée (en mode complet, c'est un rappel).
+- Sans spec validée, l'écriture de code est refusée, par l'éditeur comme par le shell (en mode complet, c'est un
+  rappel).
 - La porte de qualité est toujours bloquante, quel que soit `gate.mode`, et les contrôles `integrity`, `secrets`,
   `spec-link`, `spec-approval`, `spec-coverage`, `review` et `tests` valent toujours `error`.
 - Une PR n'est verte que si sa spec est `en revue` : toutes les tâches faites, chaque critère cité par un test, et le
@@ -162,14 +163,18 @@ un ADR n'est écrit que pour un vrai choix d'architecture.
   part. Il ne peut pas non plus fusionner, ni pousser sur la branche principale sans ton accord.
 
 **Quand l'agent te pose-t-il une question ?** Quand le planner relève une ambiguïté, quand la grille de risque
-(`docs/quality/risk-grid.md`) dépasse le seuil, ou quand le plan compte plus de `simple.tasksMax` tâches (6). Il te
-la pose en langage courant, avec les réponses possibles.
+(`docs/quality/risk-grid.md`) dépasse le seuil, quand le plan compte plus de `simple.tasksMax` tâches (6), ou quand
+ta demande touche un sujet sensible (mots de passe, paiement, données personnelles, migration, mise en production,
+suppression de données… : liste `simple.sensitive`). Ce dernier filet ne dépend pas du jugement de l'agent : la
+machine lit ta demande. Il te pose la question en langage courant, avec les réponses possibles.
 
 **Limites.** Les notes de risque sont données par l'agent : c'est la machine qui calcule et tranche, mais c'est lui
 qui évalue. Personne ne relit la spec avant le code ; si l'agent a mal compris sans s'en douter, tu le vois dans le
 résumé de la PR, avant de fusionner, et non avant le code. Pour un changement délicat, repasse en mode complet.
-Dans une session où les garde-fous ne tournent pas (ni réglages du dépôt, ni plugin), ta réponse à une question ne
-peut pas être vérifiée : la validation le note (`confirmation: "non vérifiée"`) et l'agent doit le dire dans la PR.
+Le critique indépendant réévalue ces notes et refuse une spec sous-notée. Dans une session où les garde-fous ne
+tournent pas (ni réglages du dépôt, ni plugin), ta réponse à une question ne peut pas être vérifiée : l'agent ne
+valide alors rien à ta place, il te demande de valider la spec toi-même (tableau de bord ou
+`node tools/approve.mjs SPEC-NNNN`).
 
 ## Mettre à jour S-DAL dans un projet
 
@@ -271,7 +276,7 @@ gouvernance. Puis redémarre Claude Code. L'agent ne peut ni modifier ce fichier
 | Clé | Rôle | Valeurs |
 |---|---|---|
 | `mode` | qui enchaîne les étapes : toi (`complet`) ou l'agent, de ta demande à la PR (`simple`) | `complet` (départ), `simple` |
-| `simple` | réglages du mode simple : tâches par spec, tours de revue avant de demander de l'aide | `tasksMax` (6), `reviewRoundsMax` (3) |
+| `simple` | réglages du mode simple : tâches par spec, tours de revue avant de demander de l'aide, sujets toujours confirmés avec toi | `tasksMax` (6), `reviewRoundsMax` (3), `sensitive` (liste par défaut) |
 | `gate.mode` | la porte de qualité bloque-t-elle ? Toujours bloquante en mode simple | `warn` (départ), `enforce` |
 | `gate.checks.<contrôle>` | niveau de chaque contrôle | `error`, `warn`, `off` |
 | `principles` | règles de développement par défaut : modules débranchables, clean architecture, zéro commentaire | voir ci-dessous |

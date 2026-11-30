@@ -41,7 +41,10 @@ export function loadConfig({ fresh = false } = {}) {
 export const MODES = ['complet', 'simple'];
 export const modeOf = (cfg = loadConfig()) => (cfg.mode === 'simple' ? 'simple' : 'complet');
 /** Réglages propres au mode simple, avec leurs valeurs par défaut. */
-export const simpleSettings = (cfg = loadConfig()) => ({ tasksMax: 6, reviewRoundsMax: 3, ...(cfg.simple ?? {}) });
+/** Sujets pour lesquels le mode simple confirme toujours avec l'humain, quelles que soient les notes que l'agent se donne. */
+export const SENSITIVE_TOPICS = ['mot de passe', 'authentif', 'paiement', 'bancaire', 'factur', 'migration', 'données personnelles', 'rgpd',
+  'mise en production', 'déploie', 'secret', 'clé d.api', 'droits d.accès', 'supprim\\w* (toutes? |tous )?(les |des )?(données|comptes?|utilisateurs?)'];
+export const simpleSettings = (cfg = loadConfig()) => ({ tasksMax: 6, reviewRoundsMax: 3, sensitive: SENSITIVE_TOPICS, ...(cfg.simple ?? {}) });
 /**
  * En mode simple, personne ne relit la spec avant le code : ce qui reste doit bloquer. La porte est donc toujours
  * bloquante et ces contrôles valent « error », quoi que dise gate.* dans la configuration.

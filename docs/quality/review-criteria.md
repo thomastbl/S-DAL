@@ -13,7 +13,9 @@ leur travail : il cherche ce qu'une machine ne voit pas.
 - **Mode simple** (la spec a une section « 0. Demande d'origine » et a été validée par l'agent, pas par l'humain) :
   la spec traduit la demande d'origine, sans rien ajouter ni oublier ; les réponses de l'humain notées en section 9
   sont respectées. Une spec qui construit autre chose que ce qui est demandé est un point `BLOQUANT`, même si le
-  code lui est conforme.
+  code lui est conforme. Les notes de risque enregistrées avec la validation (`docs/quality/approvals/`, champ
+  `risque`) correspondent au changement réel : un changement nettement sous-noté, qui aurait dû passer par une
+  question à l'humain, est un point `BLOQUANT`.
 
 ## 2. Structure — 25 points (ce que les tests ne voient pas)
 - La logique est dans la bonne couche (`docs/architecture.md`).

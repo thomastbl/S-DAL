@@ -20,8 +20,11 @@ if (spec) {
   const open = (body.match(/^- \[ \] T\d+/gm) ?? []).length;
   const done = (body.match(/^- \[[xX]\] T\d+/gm) ?? []).length;
   if (done > 0 && open === 0 && !existsSync(join(ROOT, `docs/traces/${spec.id}.md`))) reasons.push(`toutes les tâches de ${spec.id} sont cochées mais la trace docs/traces/${spec.id}.md manque.`);
-  // Mode simple : l'agent va au bout seul. Il ne s'arrête au milieu que s'il attend une réponse de l'humain.
-  if (modeOf(cfg) === 'simple' && !pendingHuman()) {
+  // Mode simple : l'agent va au bout seul. Il ne s'arrête au milieu que s'il attend une réponse de l'humain sur cette
+  // spec ; une question restée sur une autre spec, ou déjà répondue, ne l'excuse pas.
+  const pending = pendingHuman();
+  const waiting = pending?.spec === spec.id && !pending.answeredAt;
+  if (modeOf(cfg) === 'simple' && !waiting) {
     if (spec.statut === 'en cours' && open > 0) reasons.push(`mode simple : il reste ${open} tâche(s) dans ${spec.id}. Continue (skill auto), ou explique à l'humain ce qui te bloque.`);
     else if (spec.statut === 'en cours') reasons.push(`mode simple : toutes les tâches de ${spec.id} sont cochées. Enchaîne avec la revue indépendante, puis la PR (skill auto).`);
     else if (!existsSync(join(ROOT, `docs/traces/${spec.id}.review.json`))) reasons.push(`mode simple : ${spec.id} est en revue mais le sous-agent reviewer n'a pas encore rendu son verdict.`);

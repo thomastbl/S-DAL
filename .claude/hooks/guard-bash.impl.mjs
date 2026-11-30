@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { readInput, decide, repoPath, isProtected, loadConfig, loadState, saveState, ROOT, modeOf, HUMAN_PROOF } from './lib.mjs';
+import { readInput, decide, repoPath, isProtected, loadConfig, loadState, saveState, ROOT, modeOf, codeWithoutSpec, HUMAN_PROOF } from './lib.mjs';
 import { formatGrid, scoreGrid } from '../../tools/risk.mjs';
 
 const input = readInput();
@@ -178,6 +178,8 @@ for (const seg of segments) {
   for (const w of writes) {
     const rel = repoPath(normalize(w));
     if (rel && (isProtected(rel, cfg) || isProtected(`${rel.replace(/\/$/, '')}/`, cfg))) deny(`« ${rel} » est un fichier de gouvernance ; écris une proposition dans docs/proposals/`, [3, 3, 2, 3, 1, 3, 4, 4, 3, 1]);
+    const noSpec = rel && codeWithoutSpec(rel, cfg);
+    if (noSpec) decide(input, 'deny', noSpec);
   }
 }
 
@@ -202,6 +204,8 @@ function pushesWorkBranchOnly() {
   const guarded = cfg.git?.protectedBranches ?? [];
   const current = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout?.trim();
   if (!current || current === 'HEAD' || guarded.includes(current)) return false;
+  // La branche est lue avant la commande : si la commande en change (ou change de dossier), ce contrôle ne vaut plus rien.
+  if (/\bgit\s+(-\S+\s+\S*\s*)*(checkout|switch|branch|worktree|symbolic-ref|update-ref|reset)\b|\bgit\s+(-C|--git-dir|--work-tree)\b|\b(cd|pushd)\b|\bGIT_(DIR|WORK_TREE)=/.test(command)) return false;
   const pushes = segments.filter((seg) => /\bgit\s+push\b/.test(seg));
   const targets = (seg) => tokens(seg).flatMap((t) => t.split(':')).map((t) => t.replace(/^\+?(refs\/heads\/)?/, ''));
   return pushes.every((seg) => !/(^|\s)(--all|--mirror|--tags)(\s|$)/.test(seg) && !targets(seg).some((t) => guarded.includes(t)));

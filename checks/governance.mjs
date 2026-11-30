@@ -86,6 +86,9 @@ const config = {
       const v = cfg.simple?.[k];
       if (v !== undefined && !(Number.isInteger(v) && v >= 1)) p.push(`simple.${k} doit être un entier ≥ 1`);
     }
+    const sensitive = cfg.simple?.sensitive;
+    const compiles = (re) => { try { return typeof re === 'string' && Boolean(new RegExp(re, 'i')); } catch { return false; } };
+    if (sensitive !== undefined && !(Array.isArray(sensitive) && sensitive.every(compiles))) p.push('simple.sensitive doit être une liste de mots ou d\'expressions régulières valides');
     if (!['warn', 'enforce'].includes(cfg.gate?.mode)) p.push('gate.mode doit valoir « warn » ou « enforce »');
     for (const [id, level] of Object.entries(cfg.gate?.checks ?? {})) if (!levels.includes(level)) p.push(`gate.checks.${id} : « ${level} » (attendu : ${levels.join(', ')})`);
     if (!['manuel', 'semi-auto', 'auto'].includes(cfg.approval?.level)) p.push('approval.level doit valoir « manuel », « semi-auto » ou « auto »');

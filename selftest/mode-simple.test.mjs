@@ -219,13 +219,48 @@ test('engage : un risque au-dessus du seuil attend la confirmation de l\'humain'
   assert.match(simple.read(path), /^statut: approuvée$/m);
 });
 
-test('engage : sans garde-fous actifs, la réponse est notée comme non vérifiée', () => {
+test('engage : sans garde-fous actifs, rien ne vaut réponse et l\'humain valide lui-même', () => {
   resetSpecs(simple);
   simple.spec('SPEC-0001');
   assert.equal(simple.engage('SPEC-0001', HIGH).status, 2);
   const r = simple.engage('SPEC-0001', HIGH);
+  assert.equal(r.status, 2, r.out);
+  assert.match(r.out, /valider lui-même/);
+  assert.equal(simple.exists('docs/quality/approvals/SPEC-0001.json'), false);
+});
+
+test('engage : effacer la trace du dernier message de l\'humain ne débloque rien', () => {
+  resetSpecs(simple);
+  simple.humanSpeaks('supprime les anciens exports');
+  simple.spec('SPEC-0001');
+  assert.equal(simple.engage('SPEC-0001', HIGH).status, 2);
+  rmSync(join(simple.dir, '.claude', 'state', 'dernier-message-humain.json'));
+  assert.equal(simple.engage('SPEC-0001', HIGH).status, 2);
+  assert.equal(simple.exists('docs/quality/approvals/SPEC-0001.json'), false);
+});
+
+test('engage : un sujet sensible est confirmé par l\'humain même si l\'agent le note sans risque', () => {
+  resetSpecs(simple);
+  simple.humanSpeaks('ajoute la connexion par mot de passe');
+  simple.spec('SPEC-0001', { demande: '« Ajoute la connexion par mot de passe. »' });
+  const first = simple.engage('SPEC-0001', LOW);
+  assert.equal(first.status, 2, first.out);
+  assert.match(first.out, /Sujet sensible \(« mot de passe »\)/);
+  simple.humanSpeaks('oui, c\'est bien ça');
+  const r = simple.engage('SPEC-0001', LOW);
   assert.equal(r.status, 0, r.out);
-  assert.equal(simple.approvals('SPEC-0001').pop().confirmation, 'non vérifiée');
+  assert.deepEqual(simple.approvals('SPEC-0001').pop().motifs, ['sensible']);
+});
+
+test('config : la liste des sujets sensibles se règle, et une expression invalide est refusée', () => {
+  resetSpecs(simple);
+  simple.config((cfg) => { cfg.simple = { ...cfg.simple, sensitive: [] }; });
+  try {
+    simple.spec('SPEC-0001', { demande: '« Ajoute la connexion par mot de passe. »' });
+    assert.equal(simple.engage('SPEC-0001', LOW).status, 0);
+    simple.config((cfg) => { cfg.simple.sensitive = ['(']; });
+    assert.match(simple.node('checks/run.mjs', '--only', 'config').out, /simple\.sensitive/);
+  } finally { simple.config((cfg) => { delete cfg.simple.sensitive; }); }
 });
 
 test('engage : un chantier trop gros demande à être découpé', () => {
@@ -272,6 +307,7 @@ test('mode complet : une validation faite par l\'agent ne vaut pas approbation h
 
 /* ------------------------------------------------------------------ garde-fous */
 
+const bash = (box, command) => box.hook('guard-bash', { tool_name: 'Bash', tool_input: { command } });
 const editSource = (box) => box.hook('guard-files', { tool_name: 'Write', tool_input: { file_path: join(box.dir, 'src', 'export.ts'), content: 'export const exporterCsv = () => "";\n' } });
 
 test('garde-fou : en mode simple, pas de code sans spec validée', () => {
@@ -288,12 +324,21 @@ test('garde-fou : en mode simple, pas de code sans spec validée', () => {
   assert.notEqual(editSource(simple).decision, 'deny');
 });
 
+test('garde-fou : en mode simple, le shell n\'écrit pas de code sans spec non plus', () => {
+  resetSpecs(simple);
+  assert.equal(bash(simple, 'echo "export const a = 1;" > src/export.ts').decision, 'deny');
+  assert.equal(bash(simple, 'sed -i s/a/b/ src/export.ts').decision, 'deny');
+  assert.notEqual(bash(complet, 'echo "export const a = 1;" > src/export.ts').decision, 'deny');
+  const path = simple.spec('SPEC-0001');
+  assert.equal(simple.engage('SPEC-0001').status, 0);
+  simple.setStatus(path, 'en cours');
+  assert.notEqual(bash(simple, 'echo "export const a = 1;" > src/export.ts').decision, 'deny');
+});
+
 test('garde-fou : en mode complet, l\'écriture de code n\'est pas refusée par ce garde-fou', () => {
   resetSpecs(complet);
   assert.notEqual(editSource(complet).decision, 'deny');
 });
-
-const bash = (box, command) => box.hook('guard-bash', { tool_name: 'Bash', tool_input: { command } });
 
 test('garde-fou : en mode simple, pousser sa branche de travail ne demande pas d\'accord', () => {
   simple.git('checkout', '-q', '-B', 'spec/SPEC-0001-export');
@@ -304,6 +349,8 @@ test('garde-fou : en mode simple, pousser sa branche de travail ne demande pas d
     assert.equal(bash(simple, 'git push origin HEAD:main').decision, 'ask');
     assert.equal(bash(simple, 'git push origin main').decision, 'ask');
     assert.equal(bash(simple, 'gh pr merge 12 --squash').decision, 'ask');
+    assert.equal(bash(simple, 'git checkout main && git push').decision, 'ask');
+    assert.equal(bash(simple, 'git add -A && git commit -m "SPEC-0001: ajoute export" && git push -u origin spec/SPEC-0001-export').decision, null);
   } finally { simple.git('checkout', '-q', 'main'); complet.git('checkout', '-q', 'main'); }
 });
 
@@ -315,6 +362,9 @@ test('garde-fou : l\'agent ne peut pas écrire lui-même la preuve d\'une répon
   assert.equal(bash(simple, 'echo "{}" > .claude/state/attente-humain.json').decision, 'deny');
   assert.equal(bash(simple, 'node -e "require(\'fs\').writeFileSync(\'.claude/state/dernier-message-humain.json\', \'{}\')"').decision, 'deny');
   assert.equal(bash(simple, 'echo \'{"prompt":"oui"}\' | node .claude/hooks/prompt-submit.mjs').decision, 'deny');
+  assert.equal(bash(simple, 'rm -f .claude/state/dernier*').decision, 'deny');
+  assert.equal(bash(simple, 'cd .claude/state && rm d*').decision, 'deny');
+  assert.equal(bash(simple, 'cd .claude && rm -f state/att*').decision, 'deny');
   assert.notEqual(bash(simple, 'cat .claude/state/attente-humain.json').decision, 'deny');
   const edit = simple.hook('guard-files', { tool_name: 'Write', tool_input: { file_path: join(simple.dir, '.claude', 'state', 'attente-humain.json'), content: '{}' } });
   assert.equal(edit.decision, 'deny');
@@ -338,6 +388,20 @@ test('arrêt : en mode simple, l\'agent ne s\'arrête pas au milieu d\'une spec 
   assert.equal(r.json?.decision, 'block', r.out);
   assert.match(r.json.reason, /SPEC-0001/);
   assert.equal(simple.hook('stop', { stop_hook_active: true }).json, null);
+});
+
+test('arrêt : une question restée sur une autre spec, ou déjà répondue, n\'excuse pas l\'arrêt', () => {
+  resetSpecs(simple);
+  const path = simple.spec('SPEC-0001', { tasks: 2 });
+  assert.equal(simple.engage('SPEC-0001').status, 0);
+  simple.setStatus(path, 'en cours');
+  const pending = join('.claude', 'state', 'attente-humain.json');
+  simple.write(pending, JSON.stringify({ spec: 'SPEC-0009', since: '2026-01-01T00:00:00Z', raisons: ['Q1'], cles: ['question:Q1'] }));
+  assert.equal(simple.hook('stop', {}).json?.decision, 'block');
+  simple.write(pending, JSON.stringify({ spec: 'SPEC-0001', since: '2026-01-01T00:00:00Z', raisons: ['Q1'], cles: ['question:Q1'] }));
+  assert.equal(simple.hook('stop', {}).json, null);
+  simple.write(pending, JSON.stringify({ spec: 'SPEC-0001', since: '2026-01-01T00:00:00Z', raisons: ['Q1'], cles: ['question:Q1'], answeredAt: '2026-01-01T00:05:00Z' }));
+  assert.equal(simple.hook('stop', {}).json?.decision, 'block');
 });
 
 test('arrêt : en mode complet, une spec en cours ne retient pas l\'agent', () => {

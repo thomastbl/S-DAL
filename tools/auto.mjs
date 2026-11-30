@@ -57,7 +57,12 @@ export function triage(text, notes, cfg = loadConfig()) {
   for (const q of open) reasons.push({ kind: 'question', text: q });
   if (!errors.length) {
     if (scoreGrid(notes, cfg).risky) reasons.push({ kind: 'risque', text: `Changement risqué. ${formatGrid(notes, cfg)}` });
-    const { tasksMax } = simpleSettings(cfg);
+    const { tasksMax, sensitive } = simpleSettings(cfg);
+    // Les notes de risque sont données par l'agent : ce filet-là ne dépend pas de son jugement. Il lit la demande et le
+    // contrat (sections 0 à 2), pas le plan.
+    const asked = [0, 1, 2].map((n) => section(body, n) ?? '').join('\n');
+    const topics = [...new Set(sensitive.flatMap((re) => asked.match(new RegExp(re, 'i'))?.[0] ?? []))];
+    if (topics.length) reasons.push({ kind: 'sensible', text: `Sujet sensible (${topics.map((t) => `« ${t.toLowerCase()} »`).join(', ')}) : redis à l'humain, en une phrase, ce que tu vas faire et ce que tu ne toucheras pas, et demande-lui de confirmer.` });
     if (tasks > tasksMax) reasons.push({ kind: 'taille', text: `Chantier trop gros : ${tasks} tâches (${tasksMax} au plus par spec). Propose à l'humain de le découper et demande par quoi commencer.` });
   }
   return { errors, reasons, tasks };
@@ -71,21 +76,25 @@ function engage(specId, notes) {
   const spec = SPEC_ID.test(specId ?? '') ? findSpec(specId) : null;
   if (!spec) say([`Spec ${specId ?? ''} introuvable. Usage : node tools/auto.mjs engage SPEC-NNNN <10 notes de risque>`], 1);
   const state = approvalOf(spec, undefined, cfg).state;
+  const pending = pendingHuman();
+  const mine = pending?.spec === spec.id ? pending : null;
   if (spec.archived || ['terminée', 'abandonnée'].includes(spec.statut)) say([`${spec.id} est close (${spec.statut}) : un nouveau besoin passe par une nouvelle spec.`], 1);
-  if (spec.statut !== 'brouillon' && state === 'valide') say([`${spec.id} est déjà validée et son contrat n'a pas changé : rien à faire.`], 0);
+  if (spec.statut !== 'brouillon' && state === 'valide') {
+    if (mine) rmSync(PENDING_FILE, { force: true });
+    say([`${spec.id} est déjà validée et son contrat n'a pas changé : rien à faire.`], 0);
+  }
 
   const text = read(spec.path);
   const { errors, reasons } = triage(text, notes, cfg);
   if (errors.length) say([`${spec.id} n'est pas prête : corrige la spec, puis relance.`, ...errors.map((e) => `  - ${e}`)], 1);
 
-  const pending = pendingHuman();
-  const mine = pending?.spec === spec.id ? pending : null;
   const hooksActive = existsSync(HEARTBEAT_FILE);
   const keys = reasons.map((r) => (r.kind === 'question' ? `question:${r.text}` : r.kind));
   // Un motif que l'humain n'a pas encore vu (nouvelle question, nouveau risque) rouvre l'attente.
   const known = mine && keys.every((k) => (mine.cles ?? []).includes(k)) ? mine : null;
-  // L'humain a déjà été interrogé sur ces motifs : on attend sa réponse. Sans garde-fous actifs, on ne peut pas la voir.
-  const answered = known ? Boolean(known.answeredAt) || !hooksActive : false;
+  // Seul un message de l'humain, noté par le hook prompt-submit, vaut réponse. L'absence de trace ne prouve rien :
+  // sans garde-fous actifs, c'est l'humain qui valide lui-même.
+  const answered = Boolean(known?.answeredAt);
   if (reasons.some((r) => r.kind === 'question') || (reasons.length && !answered) || (mine && !answered)) {
     mkdirSync(STATE_DIR, { recursive: true });
     const raisons = reasons.length ? reasons.map((r) => r.text) : mine.raisons;
@@ -94,13 +103,15 @@ function engage(specId, notes) {
       `${spec.id} n'est pas validée : il faut d'abord l'avis de l'humain. Arrête-toi ici, n'écris aucun code.`,
       ...raisons.map((r) => `  - ${r}`),
       'Pose-lui une ou deux questions simples, sans jargon, avec les réponses possibles, puis attends sa réponse.',
-      'Ensuite : note chaque réponse dans la section 9 de la spec (« - [x] **Q1** … — Réponse : … »), ajuste le contrat si besoin, et relance cette commande avec les mêmes notes.',
+      ...(hooksActive
+        ? ['Ensuite : note chaque réponse dans la section 9 de la spec (« - [x] **Q1** … — Réponse : … »), ajuste le contrat si besoin, et relance cette commande avec les mêmes notes.']
+        : [`Les garde-fous ne tournent pas dans cette session : sa réponse ne peut pas être vérifiée ici. Note-la dans la section 9 de la spec, puis demande-lui de valider lui-même la spec (tableau de bord, ou node tools/approve.mjs ${spec.id}).`]),
     ], 2);
   }
 
   const score = scoreGrid(notes, cfg);
   const extra = { par: 'agent', risque: { notes, moyenne: Number(score.mean.toFixed(1)), max: score.max } };
-  if (mine) extra.confirmation = mine.answeredAt ? 'humain' : 'non vérifiée';
+  if (mine) extra.confirmation = 'humain';
   const confirmed = reasons.map((r) => r.kind);
   if (confirmed.length) extra.motifs = confirmed;
   const r = approve(spec.id, contractHash(text), AGENT_VIA, extra);
@@ -108,7 +119,6 @@ function engage(specId, notes) {
   if (mine) rmSync(PENDING_FILE, { force: true });
   say([
     `${spec.id} validée en mode simple (statut : ${r.statut}). ${formatGrid(notes, cfg)}`,
-    ...(extra.confirmation === 'non vérifiée' ? ['Attention : les garde-fous ne tournent pas dans cette session, la réponse de l\'humain n\'a pas pu être vérifiée. Dis-le dans la PR.'] : []),
     'Suite : passe la spec à « en cours », puis une tâche à la fois, test d\'abord.',
   ], 0);
 }

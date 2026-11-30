@@ -21,8 +21,9 @@ Le cycle de vie est le même, mais l'agent le parcourt seul avec `/auto`, de la 
 - la spec s'ouvre sur la **demande d'origine** (section 0), recopiée mot pour mot ;
 - `brouillon` → `approuvée` ne demande pas l'humain si la demande est claire et peu risquée : c'est
   `node tools/auto.mjs engage SPEC-NNNN <10 notes de risque>` qui valide, et l'enregistre dans le même registre avec
-  `par: "agent"`. Il refuse tant qu'une question de la section 9 est ouverte, que la grille de risque dépasse le seuil
-  ou que le plan compte plus de `simple.tasksMax` tâches : l'agent pose alors une ou deux questions et attend ;
+  `par: "agent"`. Il refuse tant qu'une question de la section 9 est ouverte, que la grille de risque dépasse le
+  seuil, que la demande touche un sujet sensible (`simple.sensitive`) ou que le plan compte plus de
+  `simple.tasksMax` tâches : l'agent pose alors une ou deux questions et attend un message de l'humain ;
 - sans spec validée, l'écriture de code est refusée ; une PR n'est verte que si sa spec est `en revue`, avec ses
   tests et le verdict du critique indépendant ;
 - `terminée` est posé automatiquement quand la PR a été fusionnée.

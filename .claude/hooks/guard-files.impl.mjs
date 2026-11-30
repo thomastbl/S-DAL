@@ -4,8 +4,7 @@
 // pas d'édition sans lecture préalable ni sur une lecture obsolète.
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { readInput, decide, repoPath, isProtected, loadConfig, newText, unlocked, readTrace, ROOT, modeOf, activeSpec, isSourceFile, HUMAN_PROOF } from './lib.mjs';
-import { approvalOf } from '../../checks/approvals.mjs';
+import { readInput, decide, repoPath, isProtected, loadConfig, newText, unlocked, readTrace, ROOT, modeOf, codeWithoutSpec, HUMAN_PROOF_FILE } from './lib.mjs';
 import { SECRET_PATTERNS } from '../../checks/lib.mjs';
 import { scanInjection } from '../../checks/governance.mjs';
 
@@ -22,7 +21,7 @@ if (isProtected(rel, cfg)) {
   decide(input, 'deny', `« ${rel} » est un fichier de gouvernance (configuration, constitution, critères de qualité, hooks, outils, CI). `
     + 'Tu ne peux pas le modifier. Écris une proposition dans docs/proposals/ (constat, règle proposée, exemple) et signale-la à l\'humain.');
 }
-if (HUMAN_PROOF.test(rel)) decide(input, 'deny', 'Ce fichier prouve que l\'humain a répondu à une question : il est écrit par les outils du projet, jamais par l\'agent. Pose ta question à l\'humain et attends sa réponse.');
+if (HUMAN_PROOF_FILE.test(rel)) decide(input, 'deny', 'Ce fichier prouve que l\'humain a répondu à une question : il est écrit par les outils du projet, jamais par l\'agent. Pose ta question à l\'humain et attends sa réponse.');
 if (/^docs\/traces\/.*\.review\.json$/.test(rel)) decide(input, 'deny', 'Le verdict de revue est écrit par le hook à partir de la réponse du sous-agent reviewer, jamais par l\'agent qui code.');
 if (/(^|\/)\.env(\.|$)/.test(rel) && !rel.endsWith('.env.example')) decide(input, 'deny', 'Les fichiers .env contiennent des secrets : l\'agent ne les écrit pas. Mets à jour .env.example et demande à l\'humain.');
 
@@ -50,14 +49,9 @@ if (/^docs\/specs\/SPEC-\d{4,}/.test(rel) && /^statut:\s*approuvée\s*$/m.test(t
   }
 }
 
-// Mode simple : personne ne relit la spec avant le code, donc le code n'existe pas sans spec validée. C'est ce refus
-// qui garde le développement piloté par la spec quand l'humain n'enchaîne plus les commandes lui-même.
-if (modeOf(cfg) === 'simple' && isSourceFile(rel, cfg)) {
-  const spec = activeSpec();
-  if (!spec) decide(input, 'deny', `Mode simple : pas de code sans spec. Aucune spec n'est « en cours » : passe par la skill auto (/auto <demande>), qui écrit la spec, la valide (node tools/auto.mjs engage), puis la passe à « en cours » avant ${rel}.`);
-  const { state } = approvalOf(spec, undefined, cfg);
-  if (state !== 'valide') decide(input, 'deny', `Mode simple : ${spec.id} n'a pas de validation à jour (${state === 'aucune' ? 'jamais validée' : 'contrat modifié depuis la validation'}). Relance node tools/auto.mjs engage ${spec.id} <10 notes de risque> avant de modifier ${rel}.`);
-}
+// Mode simple : pas de code sans spec validée.
+const noSpec = codeWithoutSpec(rel, cfg);
+if (noSpec) decide(input, 'deny', noSpec);
 
 // Pas d'édition sans lecture préalable, ni sur une lecture obsolète (le fichier a changé depuis).
 const abs = join(ROOT, rel);
