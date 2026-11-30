@@ -6,6 +6,9 @@ statut: brouillon
 
 # SPEC-0000 — Titre court
 
+## 0. Demande d'origine
+Mode simple seulement : la demande de l'humain, recopiée mot pour mot. En mode complet, supprimer cette section.
+
 ## 1. Objectif (en langage courant)
 Ce que l'utilisateur ou le joueur pourra faire après ce changement, en deux ou trois phrases sans jargon.
 
@@ -42,3 +45,7 @@ Actions à risque prévues (migration, suppression, déploiement) et leur note :
 
 ## 8. Écarts
 Ce qui a changé par rapport à la version approuvée, et pourquoi. Vide au départ.
+
+## 9. Questions
+Ce qu'il faut demander à l'humain avant de coder, en langage courant, avec les réponses possibles. Une ligne par
+question : `- [ ] **Q1** question`, puis `- [x] **Q1** question — Réponse : …` quand il a répondu. Vide s'il n'y en a pas.
