@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Tableau de bord local, réservé à l'humain : specs, contrôles, activité de l'agent, gouvernance, réglages.
+// Deux pages, selon le réglage « mode » du projet : la page complète, et celle du mode simple (dashboard/simple.*).
 //   node tools/dashboard.mjs [--port 4777] [--no-open] [--code]
 // Sans ligne de commande : double-clic sur le lanceur « Tableau-de-bord » à la racine du projet.
 //
@@ -15,7 +16,7 @@ import { createServer } from 'node:http';
 import { readFileSync, writeFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { ROOT, STATE_DIR, CONFIG_FILE, ARCHIVE_DIR, loadConfig, read, exists, listSpecs, findSpec, specMeta, archivedCount, archiveClosedSpecs, roadmap } from '../checks/lib.mjs';
 import { integrityDiff, relock } from '../checks/governance.mjs';
 import { approve, approvalOf, contractHash, loadApprovals, setStatus } from '../checks/approvals.mjs';
@@ -24,6 +25,8 @@ import { diagramData } from './ctx.mjs';
 import { assertHuman } from './human-only.mjs';
 import { branchesView, fetchRemote, openBranch, sendApprovals, updateFolder, recheckGithub, nudgeThread, mergePullRequest, verifyBranch } from './branches.mjs';
 import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
+import { modeOf, mergeGuard, simpleNudge, simpleView } from './dashboard-simple.mjs';
+import { changeConfig, setMode } from './dashboard-config.mjs';
 
 assertHuman('le tableau de bord');
 
@@ -92,7 +95,7 @@ function stateView() {
   try { checks = JSON.parse(readFileSync(join(STATE_DIR, 'last-checks.json'), 'utf8')); } catch { /* jamais lancés */ }
   const proposals = exists('docs/proposals') ? readdirSync(join(ROOT, 'docs/proposals')).filter((f) => f.endsWith('.md') && f !== 'README.md').sort().reverse() : [];
   return {
-    project: cfg.project, mode: cfg.gate?.mode, approvalLevel: cfg.approval?.level, minScore: cfg.roles?.reviewer?.minScore ?? 70, diffLines: cfg.limits?.diffLines ?? 400,
+    project: cfg.project, workMode: modeOf(cfg), mode: cfg.gate?.mode, approvalLevel: cfg.approval?.level, minScore: cfg.roles?.reviewer?.minScore ?? 70, diffLines: cfg.limits?.diffLines ?? 400,
     vision: exists('docs/domain/vision.md'),
     roadmap: roadmap().map((f) => { const s = f.spec ? findSpec(f.spec) : null; return { ...f, statut: s?.statut ?? null, archived: Boolean(s?.archived) }; }),
     domainDocs: exists('docs/domain') ? readdirSync(join(ROOT, 'docs/domain')).filter((f) => f.endsWith('.md') && f !== 'README.md').length : 0,
@@ -159,8 +162,6 @@ function diffOf(file) {
 
 function applySettings(changes) {
   const schema = Object.fromEntries(settingsView().map((s) => [s.path, s]));
-  const before = readFileSync(join(ROOT, CONFIG_FILE), 'utf8');
-  const raw = JSON.parse(before);
   for (const [path, value] of Object.entries(changes ?? {})) {
     const s = schema[path];
     if (!s) return { ok: false, error: `Réglage inconnu : ${path}` };
@@ -168,18 +169,8 @@ function applySettings(changes) {
     if (s.type === 'boolean' && typeof value !== 'boolean') return { ok: false, error: `${s.label} : oui ou non attendu.` };
     if (s.type === 'number' && !(typeof value === 'number' && value >= s.min && value <= s.max)) return { ok: false, error: `${s.label} : nombre entre ${s.min} et ${s.max} attendu.` };
     if (s.type === 'text' && !(typeof value === 'string' && new RegExp(s.pattern).test(value))) return { ok: false, error: `${s.label} : valeur invalide.` };
-    set(raw, path, value);
   }
-  writeFileSync(join(ROOT, CONFIG_FILE), `${JSON.stringify(raw, null, 2)}\n`);
-  const run = (file, ...a) => spawnSync(process.execPath, [join(ROOT, file), ...a], { cwd: ROOT, encoding: 'utf8', timeout: 120_000 });
-  const conf = run('scripts/configure.mjs');
-  const check = run('checks/run.mjs', '--only', 'config', '--strict');
-  if (conf.status !== 0 || check.status !== 0) {
-    writeFileSync(join(ROOT, CONFIG_FILE), before);
-    run('scripts/configure.mjs');
-    return { ok: false, error: `Configuration refusée, l'ancienne a été rétablie : ${(check.stdout || conf.stderr || '').split('\n').slice(1, 4).join(' ').trim()}` };
-  }
-  return { ok: true };
+  return changeConfig((raw) => { for (const [path, value] of Object.entries(changes ?? {})) set(raw, path, value); });
 }
 
 function runChecks() {
@@ -199,9 +190,45 @@ function relockSeen(seen) {
   return { ok: true, files: relock(cfg) };
 }
 
+/* ---------------------------------------------------------------- mode simple */
+
+// L'état des branches interroge GitHub : on le garde une minute, sauf demande explicite (bouton Actualiser, action).
+let branchCache = { at: 0, view: null };
+const BRANCH_ACTIONS = new Set(['/api/fetch', '/api/checkout', '/api/send', '/api/update', '/api/merge', '/api/verify', '/api/github', '/api/nudge', '/api/approve', '/api/status']);
+function branchesFull(fresh) {
+  if (fresh || !branchCache.view || Date.now() - branchCache.at > 60_000) branchCache = { at: Date.now(), view: branchesView({ full: true }) };
+  return branchCache.view;
+}
+/** Demandes que Claude n'a pas engagées seul et pour lesquelles il attend l'humain (écrit par le moteur du mode simple). */
+function waitingOnHuman() {
+  try { return [JSON.parse(readFileSync(join(STATE_DIR, 'attente-humain.json'), 'utf8'))].flat().filter((w) => w && typeof w === 'object'); } catch { return []; }
+}
+function simpleState(fresh) {
+  const cfg = loadConfig({ fresh: true });
+  const approvals = loadApprovals();
+  let checks = null;
+  try { checks = JSON.parse(readFileSync(join(STATE_DIR, 'last-checks.json'), 'utf8')); } catch { /* jamais lancés */ }
+  const specs = listSpecs().map((s) => ({ ...specView(s, approvals), text: read(s.path) }));
+  return {
+    project: cfg.project, workMode: modeOf(cfg),
+    ...simpleView({ specs, branches: branchesFull(fresh), integrity: integrityDiff(cfg) ?? [], checks, checksRunning, guards: recentGuards(20),
+      roadmap: roadmap(), minScore: cfg.roles?.reviewer?.minScore ?? 70, archived: archivedCount(), waiting: waitingOnHuman(), hashOf: contractHash }),
+  };
+}
+/** En mode simple, une spec relue reste « en revue » jusqu'à la fusion : on fusionne si le reviewer l'a acceptée. */
+function mergeBranch(branch) {
+  const cfg = loadConfig({ fresh: true });
+  if (modeOf(cfg) !== 'simple') return mergePullRequest(branch);
+  const guard = mergeGuard(branchesFull(true), branch, cfg.roles?.reviewer?.minScore ?? 70);
+  return guard.ok ? mergePullRequest(branch, { accept: ['en revue'] }) : guard;
+}
+
 /* ---------------------------------------------------------------- serveur */
 
-const FILES = { '/': ['index.html', 'text/html; charset=utf-8'], '/app.js': ['app.js', 'text/javascript; charset=utf-8'], '/guide.js': ['guide.js', 'text/javascript; charset=utf-8'], '/style.css': ['style.css', 'text/css; charset=utf-8'] };
+const JS = 'text/javascript; charset=utf-8'; const CSS = 'text/css; charset=utf-8';
+const FILES = { '/core.js': ['core.js', JS], '/app.js': ['app.js', JS], '/guide.js': ['guide.js', JS], '/simple.js': ['simple.js', JS], '/style.css': ['style.css', CSS], '/simple.css': ['simple.css', CSS] };
+/** La page servie suit le mode du projet au moment où on l'ouvre. */
+const page = () => [modeOf(loadConfig({ fresh: true })) === 'simple' ? 'simple.html' : 'index.html', 'text/html; charset=utf-8'];
 
 const server = createServer(async (req, res) => {
   try {
@@ -212,7 +239,7 @@ const server = createServer(async (req, res) => {
     if (!['GET', 'POST'].includes(req.method)) return send(res, 405, { error: 'Méthode refusée.' });
 
     if (!url.pathname.startsWith('/api/')) {
-      const f = FILES[url.pathname];
+      const f = url.pathname === '/' ? page() : FILES[url.pathname];
       if (!f || write) return send(res, 404, 'Introuvable', 'text/plain; charset=utf-8');
       return send(res, 200, readFileSync(join(STATIC, f[0])), f[1]);
     }
@@ -229,6 +256,7 @@ const server = createServer(async (req, res) => {
 
     if (!write) {
       if (url.pathname === '/api/state') return send(res, 200, stateView());
+      if (url.pathname === '/api/simple') return send(res, 200, simpleState(url.searchParams.get('frais') === '1'));
       if (url.pathname === '/api/spec') { const d = specDetail(url.searchParams.get('id')); return d ? send(res, 200, d) : send(res, 404, { error: 'Spec introuvable.' }); }
       if (url.pathname === '/api/archive') return send(res, 200, archiveView());
       if (url.pathname === '/api/branches') return send(res, 200, branchesView());
@@ -244,6 +272,7 @@ const server = createServer(async (req, res) => {
     }
 
     const data = await body(req);
+    if (BRANCH_ACTIONS.has(url.pathname)) branchCache.at = 0;   // la prochaine lecture redemande l'état des branches
     let result;
     if (url.pathname === '/api/approve') { result = approve(String(data.id), String(data.hash), 'tableau de bord'); if (result.ok) say(`${data.id} approuvée`); }
     else if (url.pathname === '/api/status') {
@@ -263,9 +292,10 @@ const server = createServer(async (req, res) => {
     else if (url.pathname === '/api/send') { result = sendApprovals(); if (result.ok) say(`approbations envoyées sur ${result.branch}`); }
     else if (url.pathname === '/api/update') { result = updateFolder(); if (result.ok) say(`dossier mis à jour (${result.branch}, ${result.updated} enregistrement(s))`); }
     else if (url.pathname === '/api/github') result = recheckGithub();
-    else if (url.pathname === '/api/nudge') { result = nudgeThread(String(data.branch)); if (result.ok) say(result.via === 'fil' ? 'fil relancé par un message direct' : `fil relancé par un commentaire sur la PR #${result.pr}`); }
+    else if (url.pathname === '/api/nudge') { result = nudgeThread(String(data.branch), modeOf(loadConfig({ fresh: true })) === 'simple' ? { compose: simpleNudge } : {}); if (result.ok) say(result.via === 'fil' ? 'fil relancé par un message direct' : `fil relancé par un commentaire sur la PR #${result.pr}`); }
     else if (url.pathname === '/api/verify') { result = verifyBranch(String(data.branch)); if (result.verdict) say(`contrôles passés ici sur une branche de fil : ${result.ok ? 'réussis' : 'en échec'}`); }
-    else if (url.pathname === '/api/merge') { result = mergePullRequest(String(data.branch)); if (result.ok) say(`PR #${result.pr} fusionnée`); }
+    else if (url.pathname === '/api/merge') { result = mergeBranch(String(data.branch)); if (result.ok) say(`PR #${result.pr} fusionnée`); }
+    else if (url.pathname === '/api/mode') { result = setMode(data.mode); if (result.ok && !result.unchanged) say(`mode de travail : ${result.mode}`); }
     else if (url.pathname === '/api/relock') { result = relockSeen(data.seen); if (result.ok) say(`${result.files} fichiers de gouvernance validés`); }
     else if (url.pathname === '/api/settings') { result = applySettings(data.changes); if (result.ok) say(`réglages modifiés : ${Object.keys(data.changes ?? {}).join(', ')}`); }
     else return send(res, 404, { error: 'Introuvable.' });

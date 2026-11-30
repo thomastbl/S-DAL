@@ -1,0 +1,118 @@
+/* Tableau de bord, mode simple. Une seule colonne à lire de haut en bas : ce qui t'attend, ce que Claude fait,
+   l'état des contrôles, ce qui est livré. Mêmes couleurs et mêmes signaux que la page complète (style.css). */
+.simple { max-width: 900px; margin: 0 auto; padding: 0 24px 96px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding: 18px 0; border-bottom: 1px solid var(--trait); }
+.top-id { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.top-id strong { font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mode-tag { font-size: 13px; color: var(--encre-2); white-space: nowrap; }
+.sview { display: grid; grid-template-columns: minmax(0, 1fr); gap: 40px; padding-top: 16px; }
+.sview:focus { outline: none; }
+.sview h4 { margin: 0 0 4px; font-size: 13px; font-weight: 600; color: var(--encre-2); }
+
+/* La phrase du haut : à qui c'est le tour. */
+.hero { display: grid; gap: 8px; padding: 28px 0 0 20px; border-left: 6px solid var(--gris); }
+.hero h1 { font-size: 34px; letter-spacing: -0.02em; text-wrap: balance; }
+.hero p { font-size: 17px; color: var(--encre-2); max-width: 60ch; }
+.hero.tone-toi { border-left-color: var(--ambre); }
+.hero.tone-claude { border-left-color: var(--ligne); }
+.hero.tone-calme { border-left-color: var(--vert); }
+
+.block { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; }
+.block-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 36px; }
+.card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 20px 22px; background: var(--surface); border: 1px solid var(--trait); border-radius: 6px; }
+.card h3 { font-size: 18px; }
+.card.todo { border-left: 5px solid var(--ambre); }
+.card p { max-width: 68ch; }
+.ref { font-family: var(--code); font-size: 12px; font-weight: 400; color: var(--encre-2); white-space: nowrap; }
+.asked { color: var(--encre-2); }
+.asked q { color: var(--encre); font-style: italic; }
+ul.plain { margin: 0; padding-left: 20px; display: grid; gap: 4px; }
+.button-link.primary { background: var(--ligne); border-color: var(--ligne); color: #fff; font-weight: 600; }
+.actions { align-items: center; }
+a.quiet { color: var(--ligne); font-size: 14px; }
+.facts-row { display: flex; gap: 8px; flex-wrap: wrap; }
+
+/* Questions de Claude */
+.questions { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.questions li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: baseline; padding: 10px 14px; border-radius: 4px; background: color-mix(in srgb, var(--ambre) 10%, transparent); font-size: 16px; }
+.qid { font-family: var(--code); font-size: 12px; font-weight: 600; color: var(--ambre); }
+
+/* Fichiers de règles à valider */
+.rules { list-style: none; margin: 0; padding: 0; display: grid; }
+.rules li { display: flex; gap: 12px; align-items: center; justify-content: space-between; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--trait); }
+.rule-what { flex: 1 1 280px; min-width: 0; overflow-wrap: anywhere; }
+.rules button[aria-pressed="true"] { border-color: var(--ligne); color: var(--ligne); }
+.try { display: grid; gap: 8px; padding: 12px 14px; border-radius: 4px; background: var(--fond); }
+
+/* Le parcours d'une demande : cinq étapes, celle du moment mise en avant. */
+.work-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.card.work.mine { border-left: 5px solid var(--ambre); }
+.track5 { --c: var(--ligne); list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.track5.who-toi { --c: var(--ambre); }
+.track5 li { position: relative; display: grid; justify-items: center; gap: 6px; text-align: center; font-size: 13px; color: var(--encre-2); }
+.track5 li::before { content: ""; position: absolute; top: 9px; right: 50%; width: 100%; height: 3px; background: var(--trait); }
+.track5 li:first-child::before { display: none; }
+.track5 li.passed::before, .track5 li.here::before { background: var(--vert); }
+.track5 .dot { position: relative; z-index: 1; box-sizing: border-box; width: 12px; height: 12px; margin: 4px; border-radius: 50%; background: var(--surface); border: 2px solid var(--gris); }
+.track5 li.passed .dot { background: var(--vert); border-color: var(--vert); }
+.track5 li.here .dot { width: 20px; height: 20px; margin: 0; border: 5px solid var(--c); }
+.track5 li.here .lbl { color: var(--encre); font-weight: 600; }
+.stage { color: var(--encre-2); }
+.stage b { color: var(--encre); }
+.links { display: flex; gap: 16px; flex-wrap: wrap; }
+
+/* Blocs repliables */
+.fold > summary { cursor: pointer; color: var(--ligne); font-weight: 600; padding: 4px 0; display: flex; gap: 10px; align-items: center; list-style: none; }
+.fold > summary::-webkit-details-marker { display: none; }
+.fold > summary::before { content: ""; flex: none; width: 7px; height: 7px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.15s; }
+.fold[open] > summary::before { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .fold > summary::before { transition: none; } }
+.fold-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; padding: 10px 0 4px 17px; }
+.goal { font-size: 16px; }
+.scope { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+.criteria { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.criteria li { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 10px; align-items: start; }
+.criteria li::before { content: ""; box-sizing: border-box; width: 14px; height: 14px; margin-top: 4px; border: 2px solid var(--gris); border-radius: 50%; }
+.criteria li.on::before { background: var(--vert); border-color: var(--vert); }
+.criteria .pill { margin-left: 8px; }
+.actions.wrong { padding-top: 12px; border-top: 1px solid var(--trait); }
+.actions.wrong .muted { flex: 1 1 280px; }
+.full-spec { padding: 16px; border-radius: 4px; background: var(--fond); overflow-x: auto; }
+
+/* Contrôles */
+.lamp.s-ok { background: var(--vert); } .lamp.s-avert { background: var(--ambre); } .lamp.s-rouge { background: var(--rouge); } .lamp.s-ignore, .lamp.s-inconnu { background: var(--gris); opacity: 0.6; }
+.lamp { flex: none; display: inline-block; }
+.health-head { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; }
+.health-head .lamp { width: 20px; height: 20px; margin-top: 2px; }
+.health-head b { font-size: 17px; }
+.families { display: grid; border-top: 1px solid var(--trait); }
+.families .fold { border-bottom: 1px solid var(--trait); }
+.families .fold > summary { color: var(--encre); font-weight: 400; padding: 9px 0; }
+.families .fold > summary::before { order: 4; margin-left: 4px; color: var(--encre-2); }
+.fam-label { flex: 1; }
+.checks { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.checks li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 10px; align-items: start; font-size: 14px; }
+.checks .lamp { margin-top: 5px; }
+.checks .check-output { margin-top: 6px; }
+.guards { padding-top: 2px; }
+
+/* Suite, livré, aide */
+.next { margin: 0; padding-left: 22px; display: grid; gap: 6px; }
+.done { list-style: none; margin: 0; padding: 0; display: grid; }
+.done li { display: grid; gap: 2px; padding: 9px 0 9px 26px; border-top: 1px solid var(--trait); position: relative; }
+.done li:first-child { border-top: 0; }
+.done li::before { content: ""; position: absolute; left: 2px; top: 15px; width: 12px; height: 12px; border-radius: 50%; background: var(--vert); }
+.how { list-style: none; margin: 0; padding: 0; display: grid; gap: 14px; }
+.how li { display: grid; grid-template-columns: 28px minmax(0, 1fr); gap: 14px; }
+.how p { margin: 0; }
+
+@media (max-width: 640px) {
+  .simple { padding: 0 16px 64px; }
+  .top { flex-wrap: wrap; gap: 10px; }
+  .top .actions { flex-wrap: nowrap; }
+  .hero h1 { font-size: 26px; }
+  .card { padding: 16px; }
+  .scope { grid-template-columns: minmax(0, 1fr); }
+  .track5 li { font-size: 11px; }
+  .work-head { flex-direction: column; gap: 6px; }
+}

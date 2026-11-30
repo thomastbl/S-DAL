@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <link rel="stylesheet" href="/simple.css">
+</head>
+<body>
+  <div id="pairing" class="pairing" hidden>
+    <form id="pair-form" class="pair-card">
+      <h1>Tableau de bord</h1>
+      <p>Saisis le code à six chiffres affiché dans la fenêtre où le tableau de bord a été lancé.</p>
+      <label for="code">Code d'appairage</label>
+      <input id="code" name="code" inputmode="numeric" autocomplete="off" maxlength="7" placeholder="000 000" required>
+      <button type="submit">Ouvrir le tableau de bord</button>
+      <p id="pair-error" class="error" role="alert"></p>
+    </form>
+  </div>
+
+  <div id="app" class="simple" hidden>
+    <header class="top">
+      <div class="top-id">
+        <strong id="project-name"></strong>
+        <span class="mode-tag">mode simple</span>
+      </div>
+      <div id="top-actions" class="actions" data-key="haut"></div>
+    </header>
+    <main id="view" class="sview" tabindex="-1"></main>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <script src="/core.js"></script>
+  <script src="/simple.js"></script>
+</body>
+</html>

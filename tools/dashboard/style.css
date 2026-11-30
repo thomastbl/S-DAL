@@ -292,3 +292,16 @@ td.n, th.n { text-align: right; }
 .panel.branches details.more summary { cursor: pointer; color: var(--ligne); font-weight: 600; padding: 4px 0; }
 .panel.branches details.more p { margin: 10px 0 4px; }
 .check-output { margin: 0; padding: 10px 12px; background: var(--fond); border-radius: 4px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 320px; overflow-y: auto; color: var(--encre-2); }
+
+/* Mode de travail : simple ou complet (panneau commun aux deux pages) */
+.panel.modes { gap: 12px; }
+.mode-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+.mode-card { display: grid; gap: 8px; align-content: start; padding: 16px; border: 1px solid var(--trait); border-radius: 6px; }
+.mode-card.current { border-color: var(--vert); background: color-mix(in srgb, var(--vert) 6%, transparent); }
+.mode-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.mode-card ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; color: var(--encre-2); }
+.mode-card .actions { margin-top: 4px; }
+.mode-notice { display: flex; gap: 16px; align-items: center; justify-content: space-between; background: var(--surface); }
+.mode-notice button { flex: none; }
+.rail-foot .link { text-align: left; font-size: 13px; }
+@media (max-width: 860px) { .mode-cards { grid-template-columns: minmax(0, 1fr); } .mode-notice { flex-direction: column; align-items: flex-start; } }

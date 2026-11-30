@@ -129,7 +129,12 @@ const statusFiles = (args) => git(['status', '--porcelain', ...args]).raw.split(
 const dirtyFiles = () => statusFiles(['--untracked-files=no']);
 const current = () => git(['rev-parse', '--abbrev-ref', 'HEAD']).out || null;
 
-function specsOf(ref, base) {
+/** Le verdict du reviewer tel que la branche le porte, s'il existe. */
+function reviewOf(ref, id) {
+  try { const r = JSON.parse(git(['show', `${ref}:docs/traces/${id}.review.json`]).out); return { score: r.score, verdict: r.verdict, bloquants: r.bloquants ?? 0 }; } catch { return null; }
+}
+/** Les specs qu'une branche ajoute ou modifie. `full` joint leur texte et leur verdict de revue (tableau de bord du mode simple). */
+function specsOf(ref, base, { full = false } = {}) {
   const changed = git(['diff', '--name-only', `${base}...${ref}`, '--', SPEC_DIR]).out.split('\n')
     .filter((f) => /\/SPEC-\d{4,}[^/]*\.md$/.test(f) && !f.includes('/archive/'));
   return changed.slice(0, 20).map((path) => {
@@ -137,12 +142,12 @@ function specsOf(ref, base) {
     if (!text) return null;
     const { data } = frontmatter(text);
     const id = (path.match(/SPEC-\d{4,}/) ?? [])[0];
-    return { id, path, titre: data.titre ?? data.title ?? id, statut: data.statut ?? 'brouillon' };
+    return { id, path, titre: data.titre ?? data.title ?? id, statut: data.statut ?? 'brouillon', ...(full ? { text, review: reviewOf(ref, id) } : {}) };
   }).filter(Boolean);
 }
 
 /** Ce que le tableau de bord affiche : la branche courante, ce qui reste à envoyer, et les branches distantes qui portent une spec. */
-export function branchesView() {
+export function branchesView({ full = false } = {}) {
   if (!git(['rev-parse', '--is-inside-work-tree']).ok) return { git: false };
   const remote = remoteName();
   const here = current();
@@ -165,7 +170,7 @@ export function branchesView() {
     const [ref, date, author] = line.split('|');
     const name = ref.replace(`${remote}/`, '');
     if (name === 'HEAD' || name === base || ref === remote) return null;
-    const specs = specsOf(ref, `${remote}/${base}`);
+    const specs = specsOf(ref, `${remote}/${base}`, { full });
     const docs = specs.length ? [] : docsOf(ref, `${remote}/${base}`);
     if (!specs.length && !docs.length && !prs[name]) return null;
     const step = specs.length ? stepOf(specs)
@@ -270,8 +275,9 @@ const prOf = (branch) => openPullRequests()[branch] ?? null;
  *   1. lui écrire directement (commande claude, d'après l'identifiant de session lu dans ses enregistrements) ;
  *   2. à défaut, commenter sa PR : un fil cloud surveille sa PR et reprend quand un commentaire y arrive.
  * Le texte est fixé ici, d'après l'état des specs de la branche : rien de ce que la page envoie n'est transmis au fil.
+ * `compose` : le serveur peut fournir un texte propre au mode de travail (mode simple) ; s'il renvoie null, texte habituel.
  */
-export function nudgeThread(branch) {
+export function nudgeThread(branch, { compose = () => null } = {}) {
   if (!BRANCH.test(String(branch))) return { ok: false, error: 'Nom de branche invalide.' };
   const remote = remoteName();
   if (!remote) return { ok: false, error: 'Ce projet n\'est relié à aucun dépôt distant.' };
@@ -282,8 +288,10 @@ export function nudgeThread(branch) {
   const [draft, approved, running, review] = [ids('brouillon'), ids('approuvée'), ids('en cours'), ids('en revue')];
   if (draft.length && !approved.length && !running.length && !review.length) return { ok: false, error: `${draft.join(', ')} n'est pas encore approuvée sur le dépôt distant. Approuve-la et envoie l'approbation d'abord.` };
   const head = 'Message de l\'humain, envoyé depuis le tableau de bord S-DAL.';
+  const own = compose(branch, { approved, running, review });
   let body;
-  if (approved.length) body = `${head}\n\n${approved.join(', ')} ${approved.length > 1 ? 'sont approuvées' : 'est approuvée'} : l'approbation est sur la branche ${branch}. Récupère la branche (git pull), puis lance /s-dal:implement ${approved[0]}. Quand le code est prêt, lance /s-dal:review ${approved[0]} et pousse.`;
+  if (own) body = `${head}\n\n${own}`;
+  else if (approved.length) body = `${head}\n\n${approved.join(', ')} ${approved.length > 1 ? 'sont approuvées' : 'est approuvée'} : l'approbation est sur la branche ${branch}. Récupère la branche (git pull), puis lance /s-dal:implement ${approved[0]}. Quand le code est prêt, lance /s-dal:review ${approved[0]} et pousse.`;
   else if (running.length) body = `${head}\n\nReprends /s-dal:implement ${running[0]} sur la branche ${branch} là où il en est. Quand le code est prêt, lance /s-dal:review ${running[0]} et pousse.`;
   else if (review.length) body = `${head}\n\nJ'ai regardé ${review[0]} sur la branche ${branch}. Récupère la branche (git pull) pour voir mes coches et mes remarques, corrige ce qui doit l'être, puis relance /s-dal:review ${review[0]} et pousse.`;
   else body = `${head}\n\nReprends le travail sur la branche ${branch} là où il en est, et dis-moi ce qui reste à faire de mon côté.`;
@@ -366,8 +374,11 @@ export function verifyBranch(branch) {
   return { ok: true, verdict, branch };
 }
 
-/** Fusionne la PR d'une branche dont toutes les specs sont terminées. */
-export function mergePullRequest(branch) {
+/**
+ * Fusionne la PR d'une branche dont toutes les specs sont terminées. `accept` : statuts admis en plus (en mode
+ * simple, une spec relue reste « en revue » jusqu'à la fusion ; c'est l'appelant qui vérifie le verdict de revue).
+ */
+export function mergePullRequest(branch, { accept = [] } = {}) {
   if (!BRANCH.test(String(branch))) return { ok: false, error: 'Nom de branche invalide.' };
   const miss = needGithub(); if (miss) return miss;
   const remote = remoteName();
@@ -375,8 +386,8 @@ export function mergePullRequest(branch) {
   const pr = prOf(branch);
   if (!pr) return { ok: false, error: `La branche ${branch} n'a pas de PR ouverte.` };
   const specs = specsOf(`${remote}/${branch}`, `${remote}/${base}`);
-  const open = specs.filter((sp) => !['terminée', 'abandonnée'].includes(sp.statut)).map((sp) => `${sp.id} (${sp.statut})`);
-  if (open.length) return { ok: false, error: `Fusion refusée : ${open.join(', ')} n'est pas terminée sur cette branche.` };
+  const open = specs.filter((sp) => !['terminée', 'abandonnée', ...accept].includes(sp.statut)).map((sp) => `${sp.id} (${sp.statut})`);
+  if (open.length) return { ok: false, error: `Fusion refusée : ${open.join(', ')} n'est pas ${accept.length ? 'prête' : 'terminée'} sur cette branche.` };
   if (pr.checks === 'en échec') {
     const names = pr.failed.filter((f) => !f.notStarted).map((f) => f.name).join(', ');
     return { ok: false, error: `Fusion refusée : ${names || 'une vérification'} a échoué sur GitHub. Ouvre la PR pour lire le détail.` };
