@@ -2,7 +2,7 @@
 name: reviewer
 description: Critique indépendant. Juge un changement par rapport à sa spec et aux critères de docs/quality/review-criteria.md, avec une note chiffrée. Contexte propre, ne voit pas la conversation qui a produit le code. Utilisé par /review.
 tools: Read, Grep, Glob, Bash
-model: opus
+model: sonnet
 ---
 
 > Les outils `mcp__contexte__*` ne sont pas disponibles ici : utilise `node tools/ctx.mjs map`, `symbol <Nom>` et `kb <mots>`

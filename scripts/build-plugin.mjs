@@ -48,8 +48,9 @@ function agent(name) {
   head = head.replace(/^hooks:\n(?:[ \t]+.*\n?)+/m, '');
   // Le serveur d'outils « contexte » du dépôt n'est pas chargé par un plugin : mêmes fonctions via node tools/ctx.mjs.
   head = head.replace(/^tools:\s*(.*)$/m, (m, list) => `tools: ${list.split(',').map((t) => t.trim()).filter((t) => t && !t.startsWith('mcp__')).join(', ')}`);
-  // Le modèle se règle dans le plugin, pas dans project.config.json : le reviewer garde un modèle fixé, les autres suivent la session.
-  head = head.replace(/^model:.*$/m, `model: ${name === 'reviewer' ? 'opus' : 'inherit'}`);
+  // Le modèle se règle dans le plugin, pas dans project.config.json : le reviewer garde un modèle fixé, distinct de celui
+  // qui code d'habitude (Opus), pour ne pas partager ses angles morts ; les autres suivent la session.
+  head = head.replace(/^model:.*$/m, `model: ${name === 'reviewer' ? 'sonnet' : 'inherit'}`);
   const note = '> Les outils `mcp__contexte__*` ne sont pas disponibles ici : utilise `node tools/ctx.mjs map`, `symbol <Nom>` et `kb <mots>`\n> depuis la racine du projet (le dossier qui contient `project.config.json`).\n';
   return `${head.trimEnd()}\n---\n\n${note}${prefixAgents(prefixCommands(body))}`;
 }

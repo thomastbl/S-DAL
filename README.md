@@ -292,7 +292,8 @@ en local, et bloque en CI.
 ```
 
 **Rôles.** `roles.reviewer.model` doit désigner un modèle **différent** de celui avec lequel tu codes (`opus`,
-`sonnet`, `haiku`, ou un identifiant complet). `roles.guardian` active un modèle dédié qui inspecte les commandes
+`sonnet`, `haiku`, ou un identifiant complet). Par défaut `sonnet`, parce qu'on code le plus souvent avec
+`opus` : si tu codes avec Sonnet, mets `opus` ici. `roles.guardian` active un modèle dédié qui inspecte les commandes
 sensibles avant exécution (`patterns` vide = toutes les commandes ; `enabled: false` pour le couper).
 `roles.tester.enabled: false` laisse l'agent écrire lui-même ses tests.
 

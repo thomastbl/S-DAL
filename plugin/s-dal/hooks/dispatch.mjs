@@ -117,7 +117,7 @@ if (HOOK === 'guard-bash') {
   if (flat.includes(plugin) || /\.claude\/plugins\//.test(flat)) decide('deny', 'Bloqué : cette commande vise le dossier du plugin S-DAL, réservé à l\'humain.');
   // Ce que les réglages du dépôt interdisent d'habitude, et qu'un fil cloud ne lit pas.
   if (/(^|[;&|]\s*)sudo\s/.test(command)) decide('deny', 'Bloqué : sudo n\'est pas autorisé dans un projet S-DAL.');
-  if (/\bgit\s+push\b[^;&|]*\s(--force(-with-lease)?|-f)(\s|$)/.test(command)) decide('deny', 'Bloqué : réécrire un historique partagé (git push --force) est réservé à l\'humain.');
+  if (/\bgit\s+push\b[^;&|]*\s((--force(-with-lease)?|-f)(\s|$)|\+\S)/.test(command)) decide('deny', 'Bloqué : réécrire un historique partagé (git push --force, +branche) est réservé à l\'humain.');
   if (/checks\/run\.mjs\s+[^;&|]*--relock|scripts\/(init|configure|adopt|update)\.mjs|tools\/(dashboard|approve|assistant)\.mjs/.test(flat)) {
     decide('deny', 'Bloqué : cette commande est réservée à l\'humain (approbation, configuration ou validation des fichiers de gouvernance).');
   }
@@ -166,7 +166,7 @@ for (const root of active) {
     payload = JSON.stringify({ ...input, tool_input: { ...input.tool_input, [key]: absFile } });
   }
   const names = [HOOK];
-  if (HOOK === 'guard-files' && /(^|:)tester$/.test(String(input.agent_type ?? ''))) names.push('guard-tester');
+  if ((HOOK === 'guard-files' || HOOK === 'guard-bash') && /(^|:)tester$/.test(String(input.agent_type ?? ''))) names.push('guard-tester');
   for (const name of names) {
     const r = run(root, name, payload);
     if (r.missing) { if (isGuard) failClosed(root, 'est introuvable'); continue; }

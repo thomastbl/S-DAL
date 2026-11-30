@@ -1,7 +1,7 @@
 {
   "name": "s-dal",
   "description": "S-DAL (Spec-Driven Agentic Lifecycle) pour les sessions où Claude Code ne lit pas les réglages du dépôt, comme les fils cloud de Projects : commandes, sous-agents, et garde-fous du projet.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "author": {
     "name": "Thomas Teboul"
   },
