@@ -89,23 +89,23 @@ Statuts : **Appliqué** = mis en œuvre tel que décrit · **Adapté** = même b
 | Couche 2 — outils filtrés par sous-agent | Appliqué | champ `tools` exigé par le contrôle `skills-audit` |
 | Couche 2 — découplage MCP | Appliqué | `.mcp.json`, `enabledMcpjsonServers` dans `.claude/settings.json` |
 | Couche 3 — approbation manuelle, semi-automatique ou automatique, par règles et préfixes | Appliqué | `project.config.json` → `approval`, `.claude/hooks/guard-bash.impl.mjs` |
-| Couche 4 — liste noire de motifs dangereux | Partiel | `.claude/hooks/patterns.json`. Limite : analyse du texte de la commande, contournable par `bash -c`, `node -e`, `python -c` (lot 2 : sandbox) |
+| Couche 4 — liste noire de motifs dangereux | Partiel | `.claude/hooks/patterns.json`, `.claude/hooks/guard-bash.impl.mjs` : les commandes imbriquées (`bash -c`, `sh -c`, `eval`, `$(…)`) sont relues comme des commandes directes ; le code en ligne d'un interpréteur (`node -e`, `python -c`, `perl -e`…) qui écrit dans la gouvernance est refusé. Limite : analyse du texte, un chemin composé à l'exécution lui échappe ; la gouvernance reste couverte par le contrôle « Gouvernance » en CI |
 | Couche 4 — détection de lectures obsolètes | Appliqué | `.claude/hooks/guard-files.impl.mjs` |
 | Couche 4 — troncature des sorties, délais d'expiration | Appliqué | `env` de `.claude/settings.json`, `.claude/hooks/guard-read.mjs` |
 | Couche 5 — hooks : blocage avant exécution (code 2), mutation d'arguments, JSON sur l'entrée standard | Appliqué | `.claude/hooks/pre-compact.mjs`, `.claude/hooks/guard-read.mjs`, tous les hooks ; un garde-fou qui plante refuse l'action en code 2 (`.claude/hooks/fail-closed.mjs`) |
 | Grille de risque à 10 critères, risqué dès 3/5 | Appliqué | `tools/risk.mjs`, `docs/quality/risk-grid.md` |
 | Chaque action proposée est soumise à la grille | Partiel | automatique pour les commandes reconnues (`.claude/hooks/patterns.json`) ; pour le reste, l'agent doit lancer l'outil lui-même |
-| Commandes dépendant de variables non initialisées | Partiel | `.claude/hooks/guard-bash.impl.mjs`, `CLAUDE.md` §6. Limite : seulement pour un `rm` écrit en clair, pas dans `bash -c` |
+| Commandes dépendant de variables non initialisées | Partiel | `.claude/hooks/guard-bash.impl.mjs` (y compris dans `bash -c`, `eval`, `$(…)`), `CLAUDE.md` §6. Limite : seulement pour `rm` |
 | Risque cumulé sur une session | Appliqué | compteur `risk.cumulativeAlert` dans `.claude/hooks/guard-bash.impl.mjs` |
 | Requêtes statiques, interception du shell à l'exécution, validateurs d'architecture déterministes | Adapté | `checks/code.mjs`, `.claude/hooks/guard-bash.impl.mjs`. Analyse par expressions régulières et non par arbre syntaxique |
 | Contraintes des fichiers d'instructions rendues exécutables | Appliqué | `rules` de `project.config.json` (contrôle `custom-rules`) ; chaque règle de `docs/architecture.md` a son contrôle |
 | Retour court et rapide à l'agent | Appliqué | sortie compacte, détail dans les journaux locaux (`checks/run.mjs`) |
-| T1 — dépôt de skills compromis | Partiel | `checks/integrity.lock`, `docs/quality/skills-registry.md`. Limite : le lock peut être recalculé par un interpréteur (lot 2) |
+| T1 — dépôt de skills compromis | Appliqué | `checks/integrity.lock`, `docs/quality/skills-registry.md` ; en local, recalculer le lock depuis le shell est refusé ; en CI, toute skill ou tout fichier de gouvernance modifié par une PR fait échouer « Gouvernance » (`.github/workflows/governance.yml`) |
 | T2 — installation par ingénierie sociale | Partiel | registre et relecture obligatoires ; demande d'approbation pour toute installation de dépendance. Une skill installée hors du dépôt (niveau utilisateur, plugin) échappe à ces contrôles |
 | T3 — métadonnées d'en-tête empoisonnées | Appliqué | contrôle `skills-audit` (clés autorisées, description bornée) |
 | T4 — instructions indirectes dans SKILL.md | Appliqué | contrôle `skills-audit` (motifs d'injection, caractères invisibles) |
 | T5 — abus des ressources jointes | Appliqué | contrôle `skills-audit` (ressources non textuelles signalées) |
-| T6 — altération de la mémoire persistante ou de la configuration | Partiel | `.claude/hooks/guard-files.impl.mjs`, `.claude/hooks/config-change.mjs`, contrôles `integrity` et `memory`. Limite : un interpréteur peut modifier un fichier de gouvernance et recalculer `checks/integrity.lock` (lot 2 : sandbox, lock de la branche de base en CI) |
+| T6 — altération de la mémoire persistante ou de la configuration | Appliqué | `.claude/hooks/guard-files.impl.mjs`, `.claude/hooks/guard-bash.impl.mjs` (interpréteurs compris), `.claude/hooks/config-change.mjs`, contrôles `integrity` et `memory` ; en CI, `checks/governance-diff.mjs` lancé depuis la branche de base |
 | T7 — propagation de prompts malveillants entre agents | Partiel | entrées minimales des sous-agents, rappel `comportement.injection-suspecte` sur les résultats d'outils et de sous-agents |
 | Absence de frontière données / instructions | Partiel | règle de la constitution, balises dans les prompts, détection des motifs d'injection. La plateforme ne fournit pas de séparation technique |
 | Confiance accordée une fois pour toutes | Adapté | l'approbation est liée à l'empreinte du contenu : toute modification la révoque (`integrity`, `.claude/hooks/config-change.mjs`) |
@@ -120,7 +120,7 @@ Statuts : **Appliqué** = mis en œuvre tel que décrit · **Adapté** = même b
 | Modèle tuteur dédié qui inspecte les appels d'outils | Partiel | hook de type prompt généré par `checks/generate.mjs` (`roles.guardian`). Limite : 12 motifs, muet sur `bash -c` ; absent du plugin, car un hook de type prompt ne peut pas se limiter aux projets S-DAL |
 | Porte de qualité : indépendance | Appliqué | `.github/workflows/quality-gate.yml`, à condition que GitHub Actions soit actif sur le dépôt |
 | Porte de qualité : contexte propre | Appliqué | la CI repart d'un clone ; le reviewer ne reçoit que la spec et le diff |
-| Porte de qualité : critères non modifiables par l'agent | Partiel | `protectedPaths`, `checks/integrity.lock`, `.github/CODEOWNERS`. Limite : la CI exécute les contrôles et le lock de la PR elle-même (lot 2) ; remplacer `@OWNER` dans `CODEOWNERS` |
+| Porte de qualité : critères non modifiables par l'agent | Appliqué | `.github/workflows/governance.yml` (`pull_request_target`) : le workflow et `checks/governance-diff.mjs` viennent de la branche de base, jamais de la PR ; toute PR qui touche un fichier de `protectedPaths` échoue et attend l'humain. À déclarer requis dans la protection de branche. Aussi `protectedPaths`, `checks/integrity.lock`, `.github/CODEOWNERS` |
 | Porte de qualité : pouvoir de blocage | Partiel | `gate.mode` à `enforce` ; contrôle requis dans la protection de branche. Limite : `warn` par défaut, protection de branche à régler à la main |
 | Étape 1 — mode avertissement | Appliqué | `gate.mode` à `warn` (valeur initiale) |
 | Étape 2 — revue de PR guidée par les règles | Appliqué | `.github/workflows/ai-review.yml` |

@@ -51,8 +51,9 @@ agent, et l'agent ne peut ni le lancer ni lui parler. Il garde la liste de tes p
    ```
 3. **Installer les outils** indiqués par le script, puis premier commit.
 4. **Vérifier** : `node checks/run.mjs` — tout doit être vert ou « ignoré » (outil pas encore installé).
-5. **Protéger `main`** sur GitHub (*Settings → Branches*) : PR obligatoire, contrôle « Porte de qualité » requis.
-   Remplace `@OWNER` dans `.github/CODEOWNERS`.
+5. **Protéger `main`** sur GitHub (*Settings → Branches*) : PR obligatoire, contrôles « Porte de qualité » et
+   « Gouvernance » requis. « Gouvernance » échoue dès qu'une PR touche les règles du jeu : tu relis, puis tu fusionnes
+   toi-même. Vérifie que `.github/CODEOWNERS` désigne ton identifiant GitHub.
 
 | Type | Pour | Couches par défaut | Outils de la pile |
 |---|---|---|---|

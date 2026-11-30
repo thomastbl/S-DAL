@@ -1,0 +1,38 @@
+# Gouvernance : ce contrôle-ci ne peut pas être modifié par une PR. Avec pull_request_target, GitHub lance la version
+# de ce fichier et du code qui se trouve sur la branche de base, jamais celle de la PR. Il échoue dès qu'une PR touche
+# un fichier de gouvernance (règles, contrôles, garde-fous, CI) : l'humain relit, puis décide de fusionner.
+# Le code de la PR n'est ni récupéré ni exécuté : seule la liste de ses fichiers est lue, par l'API.
+# À déclarer « required » dans la protection de branche, à côté de « Porte de qualité ».
+name: Gouvernance
+
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: governance-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  governance:
+    name: Gouvernance
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Fichiers de gouvernance modifiés par la PR
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node checks/governance-diff.mjs
