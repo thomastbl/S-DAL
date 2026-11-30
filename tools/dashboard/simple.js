@@ -98,7 +98,7 @@
       t.raisons.length ? h('ul', { class: 'plain' }, t.raisons.map((r) => h('li', null, r))) : null,
       t.questions.length ? h('ol', { class: 'questions' }, t.questions.map((q) => h('li', null, h('span', { class: 'qid' }, q.id), h('span', null, q.text)))) : null,
       t.accord
-        ? h('p', { class: 'muted' }, 'Le détail de ce qu\'il a compris est plus bas, dans « En cours ». Si c\'est bien ce que tu veux, donne ton accord : il n\'écrit pas une ligne de code avant. Sinon, dis-lui ce qui ne va pas dans ta conversation avec lui.')
+        ? h('p', { class: 'muted' }, 'Le détail est plus bas, dans « En cours » : déplie « Ce que Claude a compris ». Si c\'est bien ce que tu veux, donne ton accord : il n\'écrit pas une ligne de code avant. Sinon, dis-lui ce qui ne va pas dans ta conversation avec lui.')
         : h('p', { class: 'muted' }, 'Réponds-lui dans ta conversation avec lui, avec tes mots. Il n\'écrit pas une ligne de code avant.'),
       t.accord ? agreeWhere(t.accord) : null,
       h('div', { class: 'actions' },
@@ -180,7 +180,7 @@
     const p = w.plain;
     const fix = `Pour « ${w.titre} » (${w.id}) : ce n'est pas tout à fait ce que je voulais. `;
     const empty = !p.objectif && !p.inclus.length && !p.criteres.length;
-    return fold(`compris:${w.id}`, 'Ce que Claude a compris', w.stage.index === 0,
+    return fold(`compris:${w.id}`, 'Ce que Claude a compris', false,
       p.demande ? h('p', { class: 'asked' }, 'Ta demande : ', h('q', null, p.demande)) : null,
       empty ? h('p', { class: 'muted' }, 'Claude est en train de l\'écrire. Reviens dans un instant.') : null,
       p.objectif ? h('p', { class: 'goal' }, p.objectif) : null,
