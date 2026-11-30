@@ -1,5 +1,4 @@
 --!strict
--- Partagé : règles communes au serveur et au client. Aucun service propre à l'un des deux.
 local Inventory = {}
 Inventory.__index = Inventory
 

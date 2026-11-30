@@ -6,16 +6,32 @@ import {
   stripCode, matchGlob, isTestFile, isProtected, SECRET_PATTERNS, BUILD_DIRS,
 } from './lib.mjs';
 import { buildIndex, filesInDir, KEYWORDS } from './index.mjs';
+import { principle, principleOff, principleChecks } from './principles.mjs';
 
 const label = (stack) => stack.name ?? `${stack.preset ?? 'pile'}${stack.path !== '.' ? `:${stack.path}` : ''}`;
 const mine = (stack, files) => files.filter((f) => f.startsWith(stackPrefix(stack)));
 
 /* ---------- architecture : couches, pureté, cycles, couplage ---------- */
 
+/** Lecture de la configuration (variables d'environnement) hors de la racine de composition. */
+function configAccessProblems(index, onlyFiles) {
+  const problems = [];
+  for (const [f, info] of Object.entries(index.files)) {
+    if ((onlyFiles && !onlyFiles.includes(f)) || info.test || !info.layer || !info.lang.configAccess || !exists(f)) continue;
+    const re = new RegExp(info.lang.configAccess);
+    stripCode(read(f), info.lang).code.split('\n').forEach((line, i) => {
+      if (re.test(line)) problems.push(`${f}:${i + 1} (${info.layer}) lit la configuration « ${line.match(re)[0]} » : la recevoir en paramètre depuis la racine de composition`);
+    });
+  }
+  return problems;
+}
+
 export function architectureProblems(cfg, index, { onlyFiles = null } = {}) {
   const problems = [];
   const graph = {};
   const fanOut = {};
+  // Principe « clean architecture » désactivé explicitement : couches ignorées, cycles et couplage restent contrôlés.
+  const layered = !principleOff(cfg, 'cleanArchitecture');
   for (const e of index.edges) {
     const from = index.files[e.from];
     if (from.test) continue;
@@ -28,7 +44,7 @@ export function architectureProblems(cfg, index, { onlyFiles = null } = {}) {
       (fanOut[e.from] ??= new Set()).add(t);
     }
     if (onlyFiles && !onlyFiles.includes(e.from)) continue;
-    if (composition || !Object.keys(stack.layers).length) continue;
+    if (!layered || composition || !Object.keys(stack.layers).length) continue;
     const layer = stack.layers[from.layer];
     if (!layer) continue;
     const where = `${e.from}${e.line ? `:${e.line}` : ''}`;
@@ -42,9 +58,10 @@ export function architectureProblems(cfg, index, { onlyFiles = null } = {}) {
   for (const [f, info] of Object.entries(index.files)) {
     if (onlyFiles && !onlyFiles.includes(f)) continue;
     const stack = info.stack;
-    if (info.test || !Object.keys(stack.layers).length || info.layer || matchGlob(f, stack.composition ?? [])) continue;
+    if (!layered || info.test || !Object.keys(stack.layers).length || info.layer || matchGlob(f, stack.composition ?? [])) continue;
     problems.push(`${f} : fichier hors de toute couche (${Object.keys(stack.layers).join(', ')}) — le placer dans une couche, ou le déclarer dans « composition »`);
   }
+  if (principle(cfg, 'cleanArchitecture')) problems.push(...configAccessProblems(index, onlyFiles));
   const plain = Object.fromEntries(Object.entries(graph).filter(([f]) => index.files[f].lang.resolver !== 'go').map(([f, set]) => [f, [...set]]));
   for (const cycle of findCycles(plain)) {
     if (onlyFiles && !cycle.some((f) => onlyFiles.includes(f))) continue;
@@ -302,7 +319,7 @@ const perf = {
 };
 
 export const codeChecks = [
-  architecture, readability, duplication, secrets, customRules,
+  architecture, ...principleChecks, readability, duplication, secrets, customRules,
   commandCheck('lint', 'lint', 'lintFiles'), commandCheck('types', 'types', 'typesFiles'),
   commandCheck('tests', 'tests', null), commandCheck('security', 'security', null), perf,
 ];

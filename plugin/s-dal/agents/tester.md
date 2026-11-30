@@ -18,8 +18,9 @@ L'identifiant de la spec, la tâche (`Tn`) et les critères d'acceptation qu'ell
 ## Méthode
 1. Lis la spec : sections « Contrats » et « Critères d'acceptation ». Lis `docs/architecture.md` pour savoir où
    vivent les tests de la couche concernée. Regarde un test voisin pour reprendre ses conventions.
-2. Pour chaque critère de la tâche, écris au moins un test dont le nom ou un commentaire contient
-   `SPEC-NNNN/CA-n` (le contrôle `spec-coverage` s'appuie dessus). Couvre le cas nominal et les cas d'erreur.
+2. Pour chaque critère de la tâche, écris au moins un test dont le nom contient `SPEC-NNNN/CA-n` (le contrôle
+   `spec-coverage` s'appuie dessus). Si le langage ne le permet pas, un commentaire réduit à cette seule référence ;
+   aucun autre commentaire si le principe « zéro commentaire » est actif (`docs/architecture.md`). Couvre le cas nominal et les cas d'erreur.
 3. Les tests vérifient un comportement observable par le contrat, jamais un détail d'implémentation.
 4. Lance la commande de test : les nouveaux tests doivent **échouer** pour la bonne raison (code absent), sans
    erreur de syntaxe.

@@ -9,7 +9,8 @@
     "layers": {
       "domain": {
         "paths": [
-          "src/domain"
+          "src/domain",
+          "src/features/*/domain"
         ],
         "description": "Entités, règles métier pures, types. Aucun framework, aucune entrée/sortie.",
         "mayImport": [],
@@ -17,16 +18,19 @@
       },
       "application": {
         "paths": [
-          "src/application"
+          "src/application",
+          "src/features/*/application"
         ],
         "description": "Cas d'usage et ports (interfaces) vers l'extérieur.",
         "mayImport": [
           "domain"
-        ]
+        ],
+        "pure": true
       },
       "infrastructure": {
         "paths": [
-          "src/infrastructure"
+          "src/infrastructure",
+          "src/features/*/infrastructure"
         ],
         "description": "Implémentations des ports : base de données, HTTP, fichiers, API externes.",
         "mayImport": [
@@ -36,7 +40,8 @@
       },
       "presentation": {
         "paths": [
-          "src/presentation"
+          "src/presentation",
+          "src/features/*/presentation"
         ],
         "description": "Interface, contrôleurs HTTP, ligne de commande.",
         "mayImport": [
@@ -46,8 +51,19 @@
       }
     },
     "composition": [
-      "src/main.ts"
+      "src/main.ts",
+      "src/features/*/module.ts"
     ],
+    "modules": {
+      "paths": [
+        "src/features/*"
+      ],
+      "entry": [
+        "module.ts"
+      ],
+      "shared": [],
+      "plugPointsMax": 1
+    },
     "commands": {
       "lint": "npx --no-install eslint .",
       "lintFiles": "npx --no-install eslint {files}",
@@ -73,7 +89,8 @@
       "Types stricts : pas de `any`, pas de `as` pour forcer un type hors des frontières (entrées utilisateur, JSON).",
       "Une erreur métier est une valeur typée du domaine, pas une chaîne ni une exception générique.",
       "Les imports relatifs portent l'extension `.ts` ; pas d'import par défaut pour le code du projet.",
-      "Aucune valeur de configuration lue dans une couche interne : elle arrive par la racine de composition."
+      "Aucune valeur de configuration lue dans une couche interne : elle arrive par la racine de composition.",
+      "Une fonctionnalité = un module `src/features/<nom>/` (ses couches + `module.ts`, qui l'assemble et expose une fonction d'enregistrement) ; `src/main.ts` le branche en une ligne."
     ]
   },
   "protect": [

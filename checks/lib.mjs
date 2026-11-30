@@ -373,12 +373,12 @@ export function stackFiles(stack, cfg = loadConfig()) {
 
 /**
  * Neutralise commentaires et (option) contenus de chaînes en conservant les retours à la ligne, pour que les
- * numéros de ligne restent valables. Renvoie { code, commentLines }.
+ * numéros de ligne restent valables. Renvoie { code, commentLines, comments } ; chaque commentaire : { line, text }.
  */
 export function stripCode(text, lang, { keepStrings = false } = {}) {
   const block = lang.blockComment; const line = lang.lineComment;
   const strings = lang.strings ?? ['"', "'"];
-  let out = ''; let i = 0; const commentLines = new Set(); let lineNo = 1;
+  let out = ''; let i = 0; const commentLines = new Set(); const comments = []; let lineNo = 1;
   const blank = (s) => s.replace(/[^\n]/g, ' ');
   while (i < text.length) {
     if (block && text.startsWith(block[0], i)) {
@@ -386,11 +386,13 @@ export function stripCode(text, lang, { keepStrings = false } = {}) {
       const stop = end < 0 ? text.length : end + block[1].length;
       const chunk = text.slice(i, stop);
       for (let k = 0; k <= (chunk.match(/\n/g) ?? []).length; k += 1) commentLines.add(lineNo + k);
+      comments.push({ line: lineNo, text: chunk });
       lineNo += (chunk.match(/\n/g) ?? []).length; out += blank(chunk); i = stop; continue;
     }
     if (line && text.startsWith(line, i)) {
       const end = text.indexOf('\n', i); const stop = end < 0 ? text.length : end;
-      commentLines.add(lineNo); out += blank(text.slice(i, stop)); i = stop; continue;
+      commentLines.add(lineNo); comments.push({ line: lineNo, text: text.slice(i, stop) });
+      out += blank(text.slice(i, stop)); i = stop; continue;
     }
     const quote = strings.find((q) => text.startsWith(q, i));
     if (quote) {
@@ -411,7 +413,7 @@ export function stripCode(text, lang, { keepStrings = false } = {}) {
     if (text[i] === '\n') lineNo += 1;
     out += text[i]; i += 1;
   }
-  return { code: out, commentLines };
+  return { code: out, commentLines, comments };
 }
 
 export const lineOf = (text, index) => text.slice(0, index).split('\n').length;

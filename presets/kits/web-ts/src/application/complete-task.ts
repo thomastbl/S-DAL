@@ -1,4 +1,3 @@
-// Cas d'usage : orchestre le domaine à travers les ports.
 import { completeTask, isTaskError, type Task, type TaskError, type TaskId } from '../domain/task.ts';
 import type { TaskRepository } from './ports/task-repository.ts';
 

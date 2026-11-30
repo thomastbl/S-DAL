@@ -1,5 +1,4 @@
 --!strict
--- Client : interface et entrées. Ne fait jamais autorité.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Inventory = require(ReplicatedStorage.Shared.Inventory)

@@ -1,4 +1,3 @@
-// Adaptateur : implémente le port de l'application (ici en mémoire ; demain une base de données).
 import type { TaskRepository } from '../application/ports/task-repository.ts';
 import type { Task, TaskId } from '../domain/task.ts';
 

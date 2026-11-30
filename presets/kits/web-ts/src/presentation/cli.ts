@@ -1,4 +1,3 @@
-// Présentation : traduit une entrée utilisateur en appel de cas d'usage, et le résultat en texte.
 import { completeTaskUseCase } from '../application/complete-task.ts';
 import type { TaskRepository } from '../application/ports/task-repository.ts';
 import { isTaskError, type TaskId } from '../domain/task.ts';

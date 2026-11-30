@@ -113,13 +113,22 @@ function resolveImport(imp, file, lang, stack, ctx) {
   return {};
 }
 
-/** Couche d'un chemin dans une pile : préfixe déclaré le plus long. */
+// Dossier déclaré qui contient le chemin : la partie du chemin qui correspond, ou null. Un « * » vaut un seul
+// niveau de dossier : « src/features/*/domain » désigne la couche domaine de chaque module.
+export function dirPrefix(path, pattern) {
+  const d = pattern.replace(/\/$/, '');
+  if (!d.includes('*')) return path === d || path.startsWith(`${d}/`) ? d : null;
+  const re = new RegExp(`^${d.split('*').map((s) => s.replace(/[.+?^$()|[\]\\{}]/g, '\\$&')).join('[^/]+')}(?=/|$)`);
+  return path.match(re)?.[0] ?? null;
+}
+
+/** Couche d'un chemin dans une pile : dossier déclaré le plus précis. */
 export function layerOfPath(path, stack) {
   let best = null;
   for (const [name, layer] of Object.entries(stack.layers ?? {})) {
     for (const p of layer.paths ?? []) {
-      const d = p.replace(/\/$/, '');
-      if ((path === d || path.startsWith(`${d}/`)) && (!best || d.length > best.len)) best = { name, len: d.length };
+      const len = dirPrefix(path, p) === null ? -1 : p.length;
+      if (len >= 0 && (!best || len > best.len)) best = { name, len };
     }
   }
   return best?.name ?? null;

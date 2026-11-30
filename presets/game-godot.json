@@ -9,14 +9,16 @@
     "layers": {
       "core": {
         "paths": [
-          "core"
+          "core",
+          "features/*/core"
         ],
         "description": "Règles du jeu pures et données : aucune scène, aucun nœud, aucune entrée/sortie.",
         "mayImport": []
       },
       "gameplay": {
         "paths": [
-          "gameplay"
+          "gameplay",
+          "features/*/gameplay"
         ],
         "description": "Systèmes et cas d'usage du jeu : orchestrent les règles, ignorent l'affichage.",
         "mayImport": [
@@ -25,7 +27,8 @@
       },
       "services": {
         "paths": [
-          "services"
+          "services",
+          "features/*/services"
         ],
         "description": "Sauvegarde, réseau, plateforme, audio bas niveau.",
         "mayImport": [
@@ -35,7 +38,8 @@
       },
       "ui": {
         "paths": [
-          "ui"
+          "ui",
+          "features/*/ui"
         ],
         "description": "Scènes, HUD, entrées du joueur : affichent l'état et relaient les actions.",
         "mayImport": [
@@ -45,8 +49,19 @@
       }
     },
     "composition": [
-      "main.gd"
+      "main.gd",
+      "features/*/module.gd"
     ],
+    "modules": {
+      "paths": [
+        "features/*"
+      ],
+      "entry": [
+        "module.gd"
+      ],
+      "shared": [],
+      "plugPointsMax": 1
+    },
     "commands": {
       "lint": "gdlint core gameplay services ui && gdformat --check core gameplay services ui",
       "lintFiles": "gdlint {files} && gdformat --check {files}"
@@ -68,7 +83,8 @@
       "Les signaux remontent l'information (`ui` écoute `gameplay`) ; les appels descendent. Jamais l'inverse.",
       "Pas de `get_node` ni de chemin absolu vers un autre système : les dépendances sont injectées dans `main.gd`.",
       "Les scripts se référencent par `preload(\"res://…\")` : c'est ce que le contrôle d'architecture analyse.",
-      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain."
+      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain.",
+      "Une fonctionnalité = un module `features/<nom>/` (ses couches + `module.gd`, qui l'assemble) ; `main.gd` le branche en une ligne. Ajouter `features` aux commandes gdlint/gdformat dès le premier module."
     ]
   },
   "protect": [

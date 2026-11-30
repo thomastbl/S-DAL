@@ -1,5 +1,4 @@
 extends Node
-## Racine de composition : seul endroit qui assemble les couches.
 
 const InventoryScript := preload("res://core/inventory.gd")
 const PickUpItemScript := preload("res://gameplay/pick_up_item.gd")

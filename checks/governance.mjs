@@ -7,6 +7,7 @@ import {
 } from './lib.mjs';
 import { expectedArtifacts } from './generate.mjs';
 import { approvalProblems } from './approvals.mjs';
+import { PRINCIPLE_IDS } from './principles.mjs';
 
 const LOCK = 'checks/integrity.lock';
 // Fins de ligne normalisées : même empreinte sous Windows et en CI Linux.
@@ -48,6 +49,31 @@ const integrity = {
   },
 };
 
+const isStringList = (v) => v === undefined || (Array.isArray(v) && v.every((x) => typeof x === 'string'));
+const badRegex = (pattern) => { try { new RegExp(pattern); return false; } catch { return true; } };
+
+/** Section « principles » et dossiers de modules des piles (stacks[].modules). */
+function principlesConfigProblems(cfg) {
+  const p = [];
+  for (const [id, value] of Object.entries(cfg.principles ?? {})) {
+    if (!PRINCIPLE_IDS.includes(id)) p.push(`principles.${id} : principe inconnu (attendu : ${PRINCIPLE_IDS.join(', ')})`);
+    else if (typeof value !== 'boolean' && (typeof value !== 'object' || value === null || Array.isArray(value))) p.push(`principles.${id} : true, false ou un objet { enabled, … }`);
+  }
+  const nc = cfg.principles?.noComments;
+  if (nc && typeof nc === 'object') {
+    if (!isStringList(nc.allow) || !isStringList(nc.exclude)) p.push('principles.noComments : allow et exclude sont des listes de chaînes');
+    for (const pattern of nc.allow ?? []) if (badRegex(pattern)) p.push(`principles.noComments.allow : expression invalide « ${pattern} »`);
+  }
+  for (const s of cfg.stacks) {
+    const m = s.modules;
+    if (m === undefined) continue;
+    const name = s.name ?? s.preset ?? s.path;
+    if (!isStringList(m.paths) || !isStringList(m.entry) || !isStringList(m.shared)) p.push(`pile « ${name} » : modules.paths, modules.entry et modules.shared sont des listes de chaînes`);
+    if (m.plugPointsMax !== undefined && !(Number.isInteger(m.plugPointsMax) && m.plugPointsMax >= 1)) p.push(`pile « ${name} » : modules.plugPointsMax doit être un entier ≥ 1`);
+  }
+  return p;
+}
+
 /** config : project.config.json est cohérent et les fichiers qui en dérivent sont à jour. */
 const config = {
   id: 'config',
@@ -72,6 +98,7 @@ const config = {
         }
       }
     }
+    p.push(...principlesConfigProblems(cfg));
     for (const r of cfg.rules ?? []) {
       if (!r.id || !r.message || !(r.pattern || r.requires)) p.push(`rules : chaque règle a besoin de id, message et pattern ou requires (${JSON.stringify(r).slice(0, 60)})`);
       for (const k of ['pattern', 'requires']) if (r[k]) { try { new RegExp(r[k]); } catch { p.push(`rules.${r.id} : expression invalide`); } }

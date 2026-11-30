@@ -50,6 +50,7 @@
     "decisions": "\\b(?:if|for|while|case|catch)\\b|&&|\\|\\||\\?\\?",
     "test": "\\.(?:test|spec)\\.[cm]?[jt]sx?$|(?:^|/)__tests__/",
     "disable": "eslint-disable|@ts-ignore|@ts-nocheck|\\b(?:it|test|describe)\\.(?:skip|only)\\(",
+    "configAccess": "\\bprocess\\.env\\b|\\bimport\\.meta\\.env\\b|\\bDeno\\.env\\b|\\bBun\\.env\\b",
     "depthOffset": 1
   },
   "go": {
@@ -78,6 +79,7 @@
     "decisions": "\\b(?:if|for|case|select)\\b|&&|\\|\\|",
     "test": "_test\\.go$",
     "disable": "//\\s*nolint|\\bt\\.Skip\\(",
+    "configAccess": "\\bos\\.(?:Getenv|LookupEnv|Environ)\\b",
     "depthOffset": 0
   },
   "python": {
@@ -108,6 +110,8 @@
     "indent": true,
     "test": "(?:^|/)(?:test_[^/]*|[^/]*_test)\\.py$|(?:^|/)tests?/",
     "disable": "#\\s*noqa|#\\s*type:\\s*ignore|pytest\\.mark\\.skip|unittest\\.skip",
+    "configAccess": "\\bos\\.(?:environ|getenv)\\b|\\bgetenv\\s*\\(",
+    "docstrings": true,
     "depthOffset": 1
   },
   "gdscript": {
@@ -142,6 +146,7 @@
     "indent": true,
     "test": "(?:^|/)tests?/|(?:^|/)test_[^/]*\\.gd$",
     "disable": "gdlint:\\s*(?:ignore|disable)",
+    "configAccess": "\\bOS\\.(?:get_environment|has_environment)\\b",
     "depthOffset": 0
   },
   "csharp": {
@@ -173,6 +178,7 @@
     "decisions": "\\b(?:if|for|foreach|while|case|catch)\\b|&&|\\|\\||\\?\\?",
     "test": "(?:^|/)Tests?/|Tests?\\.cs$",
     "disable": "#pragma\\s+warning\\s+disable|\\[Ignore|SuppressMessage",
+    "configAccess": "\\bEnvironment\\.GetEnvironmentVariables?\\b",
     "depthOffset": 2
   },
   "lua": {
@@ -234,6 +240,7 @@
     "decisions": "\\b(?:if|for|while|loop|match)\\b|&&|\\|\\||=>",
     "test": "(?:^|/)tests/",
     "disable": "#\\[allow\\(|#\\[ignore\\]",
+    "configAccess": "\\b(?:std::)?env::var(?:_os)?\\b|\\benv!\\s*\\(",
     "depthOffset": 1
   },
   "java": {
@@ -265,6 +272,7 @@
     "decisions": "\\b(?:if|for|while|case|catch|when)\\b|&&|\\|\\|",
     "test": "(?:^|/)src/test/|Tests?\\.(?:java|kt)$",
     "disable": "@Suppress|@Ignore|@Disabled",
+    "configAccess": "\\bSystem\\.getenv\\b",
     "depthOffset": 1
   },
   "cpp": {
@@ -299,6 +307,7 @@
     "decisions": "\\b(?:if|for|while|case|catch)\\b|&&|\\|\\|",
     "test": "(?:^|/)tests?/",
     "disable": "NOLINT",
+    "configAccess": "\\b(?:std::)?getenv\\s*\\(",
     "depthOffset": 1
   }
 }

@@ -222,9 +222,10 @@ gouvernance. Puis redémarre Claude Code. L'agent ne peut ni modifier ce fichier
 |---|---|---|
 | `gate.mode` | la porte de qualité bloque-t-elle ? | `warn` (départ), `enforce` |
 | `gate.checks.<contrôle>` | niveau de chaque contrôle | `error`, `warn`, `off` |
+| `principles` | règles de développement par défaut : modules débranchables, clean architecture, zéro commentaire | voir ci-dessous |
 | `limits` | tailles : mémoire, duplication, PR, couplage, durée des tests | nombres |
 | `readability` | seuils de lisibilité (ligne, identifiants, imbrication, complexité) | nombres |
-| `stacks[]` | piles du projet : `path`, `languages`, `source`, `layers`, `composition`, `commands`, `conventions` | voir ci-dessous |
+| `stacks[]` | piles du projet : `path`, `languages`, `source`, `layers`, `composition`, `modules`, `commands`, `conventions` | voir ci-dessous |
 | `approval.level` | approbation des commandes | `manuel`, `semi-auto`, `auto` |
 | `approval.allow` / `ask` / `deny` | préfixes de commandes autorisés, soumis, refusés | listes |
 | `risk` | seuil de la grille de risque, alerte de risque cumulé | nombres |
@@ -240,8 +241,41 @@ gouvernance. Puis redémarre Claude Code. L'agent ne peut ni modifier ce fichier
 | `ci` | options de CI (`codeql`) | booléens |
 | `protectedPaths` | fichiers que l'agent ne peut pas modifier | chemins |
 
+**Principes de développement par défaut.** Trois règles s'appliquent à tout projet créé avec S-DAL. Leur texte est
+écrit dans `docs/architecture.md` (toujours chargé par l'agent) et une machine les fait respecter. Chaque projet peut
+en couper une (`"enabled": false` : le texte disparaît et le contrôle est ignoré), en régler la sévérité
+(`gate.checks`) ou en réécrire le texte (`"text": "…"`).
+
+| Principe | Ce que la machine bloque | Ce qui reste au reviewer |
+|---|---|---|
+| `modularity` — chaque fonctionnalité est un module débranchable | contrôle `modularity` : un module n'importe pas un autre module (sauf `modules.shared`) ; le noyau n'importe aucun module ; seule la racine de composition le branche, par son point d'entrée (`modules.entry`), en au plus `modules.plugPointsMax` endroits ; chaque module a son point d'entrée | couplage caché : événements ou clés nommés par chaîne, tables ou état global partagés, réflexion |
+| `cleanArchitecture` — les dépendances pointent vers l'intérieur | contrôle `architecture` : sens des dépendances entre couches, domaine et cas d'usage purs (`pure`, `allowExternal`), aucun fichier hors couche, aucune lecture de variable d'environnement hors de la racine de composition, pas de cycle | ports bien découpés, logique métier restée dans le domaine, adaptateurs minces |
+| `noComments` — zéro commentaire dans le code | contrôle `no-comments`, pour tous les langages, tests compris, docstrings Python comprises ; règle ESLint `s-dal/no-comments` dans le kit web-ts pour l'éditeur | noms qui mentent, code qui aurait eu besoin d'une explication : le pourquoi va dans la spec ou la trace |
+
+Exceptions admises par `no-comments` : les directives lues par un outil (shebang, encodage, `eslint-disable … -- raison`,
+`@ts-expect-error`, `# noqa`, `# type: ignore`, `//go:build`, `//nolint:… // raison`, `--!strict`, `gdlint:`, SPDX,
+et un commentaire réduit à `SPEC-NNNN/CA-n` dans un test). Réglages :
+```json
+"principles": {
+  "modularity": { "enabled": true },
+  "cleanArchitecture": { "enabled": true },
+  "noComments": { "enabled": true, "docComments": false, "allow": ["^\\s*TODO\\(#\\d+\\)"], "exclude": ["src/generated/**"] }
+}
+```
+`docComments: true` admet la documentation attachée à une déclaration (docstring, `/** */`, `///`), utile pour une
+bibliothèque publique. `allow` ajoute des motifs de commentaires admis, `exclude` des fichiers ignorés (code généré).
+Sans section `principles` (projet équipé avant cette version), aucun de ces trois contrôles ne s'applique : ajouter
+la section pour les activer.
+
+**Modules.** Dans `stacks[].modules` : `paths` (dossiers de modules, `*` = un module), `entry` (fichier par lequel
+on entre dans un module), `shared` (modules que les autres peuvent importer), `plugPointsMax` (1 par défaut). Les
+presets web-ts, python, api-go et game-godot rangent une fonctionnalité dans `src/features/<nom>/` (ou équivalent),
+avec ses propres couches (`src/features/*/domain`…) et un `module.ts` qui l'assemble ; `src/main.ts` la branche en
+une ligne. Pour Unity, un `.asmdef` par fonctionnalité fait respecter la même règle à la compilation.
+
 **Adapter les couches.** Dans `stacks[].layers`, chaque couche a ses dossiers (`paths`), une `description`, la liste
-des couches dont elle peut dépendre (`mayImport`) et, si besoin, `pure: true` (aucune bibliothèque externe) ou
+des couches dont elle peut dépendre (`mayImport`) et, si besoin, `pure: true` (aucune bibliothèque externe, sauf
+celles que l'expression `allowExternal` admet) ou
 `importPatterns` (pour les langages qui importent par nom plutôt que par chemin). Exemple, pour ajouter une couche
 `ia` à un jeu :
 ```json

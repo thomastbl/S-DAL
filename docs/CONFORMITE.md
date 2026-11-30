@@ -76,6 +76,7 @@ Statuts : **Appliqué** = mis en œuvre tel que décrit · **Adapté** = même b
 | Dette de prompt : gabarits centralisés et dynamiques | Appliqué | `prompts/README.md`, `prompts/_example.md`, contrôle `prompts` |
 | Dette de prompt : pas de valeur contextuelle en dur | Appliqué | contrôle `prompts` |
 | Dette de prompt : structure de conversation standardisée | Appliqué | sections `## system` / `## user` / `## assistant`, contrôle `prompts` |
+| Principes de développement par défaut, réglables par projet : modules débranchables, clean architecture, zéro commentaire | Appliqué | `project.config.json` → `principles`, texte généré dans `docs/architecture.md` (`checks/generate.mjs`) ; contrôles `modularity` et `no-comments` (`checks/principles.mjs`), `architecture` (`checks/code.mjs`) ; ce que la machine ne voit pas : critères du reviewer (`docs/quality/review-criteria.md`) |
 
 ## 5. Sécurité (§5)
 
