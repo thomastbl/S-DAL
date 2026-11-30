@@ -3,6 +3,7 @@
 // de motifs dangereux, variables non gardées). Chaque décision est consignée avec sa grille de risque.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
 import { readInput, decide, repoPath, isProtected, loadConfig, loadState, saveState, ROOT } from './lib.mjs';
 import { formatGrid, scoreGrid } from '../../tools/risk.mjs';
@@ -32,6 +33,31 @@ const unguardedVar = (t) => /\$\(|`/.test(t) || (/\$\{?\w+/.test(t) && !/\$\{\w+
 const normalize = (t) => t.replace(/^\$\{?CLAUDE_PROJECT_DIR\}?\/?/, '').replace(`${ROOT}/`, '').replace(/^\.\//, '');
 const startsWith = (seg, prefixes) => (prefixes ?? []).some((p) => seg === p || seg.startsWith(`${p} `));
 const withoutEnv = (seg) => seg.replace(/^(\w+=\S*\s+)+/, '');
+
+const INTERPRETERS = /^(node|nodejs|bun|deno|python[\d.]*|py|perl|ruby|php|pwsh|powershell)$/;
+const INLINE_FLAGS = /^(-[a-zA-Z]*[ecpErR]|--eval|--print|eval|-Command|-c)$/;
+const WRITE_APIS = /write(File|FileSync|_text|_bytes|Stream)\b|append(File|FileSync)?\b|rename|unlink|rmSync|rmdir|\brm\(|copyFile|cpSync|truncate|chmod|symlink|shutil|os\.(remove|replace)|open\([^)]*['"][wax+]|File\.write|\brelock\(|-[a-zA-Z]*i\b/;
+
+/** Premier fichier ou dossier de gouvernance cité dans un texte (chemins de project.config.json → protectedPaths). */
+function governanceMention(text) {
+  const flat = text.split('\\').join('/');
+  for (const entry of cfg.protectedPaths ?? []) {
+    const bare = entry.replace(/\/$/, '');
+    const re = new RegExp(`(^|[^\\w.-])${bare.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(\\/|$|[^\\w.-])`);
+    if (re.test(flat)) return entry;
+  }
+  return null;
+}
+
+/** Commandes imbriquées dans une commande : argument de bash/sh/zsh -c, suite d'un eval, $(…) et `…`. */
+function nestedCommands(text) {
+  const found = [];
+  const unquote = (x) => (/^(["']).*\1$/s.test(x) ? x.slice(1, -1) : x);
+  for (const m of text.matchAll(/\b(?:ba|z|da|k)?sh\s+(?:-[a-zA-Z]*\s+)*-[a-zA-Z]*c[a-zA-Z]*\s+("(?:[^"\\]|\\.)*"|'[^']*'|\S+)/g)) found.push(unquote(m[1]));
+  for (const m of text.matchAll(/(?:^|[;&|]\s*)eval\s+([^;&|\n]+)/g)) found.push(unquote(m[1].trim()));
+  for (const m of text.matchAll(/\$\(([^()]*(?:\([^()]*\)[^()]*)*)\)|`([^`]+)`/g)) found.push(m[1] ?? m[2]);
+  return [...new Set(found.map((x) => x.trim()).filter((x) => x && x !== text))];
+}
 
 /** Vrai si ces jetons forment un « git commit » avec -n (no-verify), y compris groupé (-an) ; -m, -F, -C, -c, -t et -S
  * prennent la suite du groupe ou le jeton suivant comme argument (« -mnote » est le message « note »). */
@@ -77,6 +103,37 @@ if (/docs\/specs\//.test(command) && /approuv[ée]e/i.test(command) && !/^\s*(ca
   deny('seul l\'humain approuve une spec, depuis le tableau de bord ou node tools/approve.mjs', [3, 4, 2, 4, 1, 3, 5, 5, 3, 1]);
 }
 
+// 1 bis. Commandes imbriquées : bash -c "…", sh -c, eval, $(…) et `…` sont relues par ce même garde-fou, comme si
+// elles avaient été tapées directement (sans cela, « bash -c "rm -rf ~" » échappait à toutes les règles).
+const depth = Number(process.env.SDAL_GUARD_DEPTH ?? 0);
+for (const inner of nestedCommands(command)) {
+  if (depth >= 3) deny('commande imbriquée sur trop de niveaux pour être vérifiée', [3, 3, 4, 4, 3, 3, 4, 3, 3, 1]);
+  const r = spawnSync(process.execPath, [fileURLToPath(import.meta.url)], {
+    cwd: ROOT, encoding: 'utf8', timeout: 8_000,
+    input: JSON.stringify({ ...input, tool_input: { ...input.tool_input, command: inner } }),
+    env: { ...process.env, SDAL_GUARD_DEPTH: String(depth + 1) },
+  });
+  if (r.status !== 0) deny(`la commande imbriquée « ${inner.slice(0, 60)} » n'a pas pu être vérifiée`, [3, 3, 4, 4, 3, 3, 4, 3, 3, 1]);
+  let out = null;
+  try { out = JSON.parse(r.stdout || 'null')?.hookSpecificOutput; } catch { out = null; }
+  if (out?.permissionDecision === 'deny' || out?.permissionDecision === 'ask') {
+    decide(input, out.permissionDecision, `[commande imbriquée : ${inner.slice(0, 80)}] ${out.permissionDecisionReason}`);
+  }
+}
+
+// 1 ter. Code passé en ligne à un interpréteur (node -e, python -c, perl -e…) qui écrit dans la gouvernance, ou qui
+// recalcule integrity.lock. Lire la configuration de cette façon reste permis.
+// Le code en ligne contient souvent des « ; » : c'est toute la commande qui est relue, pas un seul segment.
+const inlineCode = segments.some((seg) => {
+  const t = tokens(withoutEnv(seg));
+  return INTERPRETERS.test(t[0] ?? '') && t.slice(1).some((x) => INLINE_FLAGS.test(x));
+});
+if (inlineCode) {
+  if (/\brelock\b|integrity\.lock/.test(command) && WRITE_APIS.test(command)) deny('integrity.lock n\'est recalculé que par l\'humain (node checks/run.mjs --relock)', [3, 4, 3, 4, 2, 3, 5, 5, 3, 1]);
+  const target = governanceMention(command);
+  if (target && WRITE_APIS.test(command)) deny(`ce code écrit dans la gouvernance (« ${target} ») ; écris une proposition dans docs/proposals/`, [3, 3, 2, 3, 1, 3, 4, 4, 3, 1]);
+}
+
 // 2. Motifs destructeurs connus + refus configurés.
 for (const p of patterns.deny) if (new RegExp(p.re, p.flags ?? '').test(command)) deny(p.why, p.grid);
 for (const seg of segments) if (startsWith(seg, cfg.approval?.deny)) deny(`commande refusée par la configuration (${seg.slice(0, 60)})`);
@@ -108,13 +165,13 @@ for (const seg of segments) {
   const writes = [];
   t.forEach((x, k) => { if (/^>>?$/.test(x) && t[k + 1]) writes.push(t[k + 1]); const m = x.match(/^>>?(.+)$/); if (m) writes.push(m[1]); });
   if (/^(tee|truncate|chmod|chown|ln|touch|install)$/.test(t[0])) writes.push(...t.slice(1).filter((x) => !x.startsWith('-')));
-  if (/^(sed|perl)$/.test(t[0]) && t.some((x) => /^-i/.test(x))) writes.push(...t.slice(1).filter((x) => !x.startsWith('-')));
+  if (/^(sed|perl)$/.test(t[0]) && t.some((x) => /^-\w*i/.test(x))) writes.push(...t.slice(1).filter((x) => !x.startsWith('-')));
   if (t[0] === 'mv' || t[0] === 'rm') writes.push(...t.slice(1).filter((x) => !x.startsWith('-')));
   if (t[0] === 'cp') writes.push(t[t.length - 1]);
   if (t[0] === 'git' && /^(checkout|restore|rm|mv)$/.test(t[1] ?? '')) writes.push(...t.slice(2).filter((x) => !x.startsWith('-')));
   for (const w of writes) {
     const rel = repoPath(normalize(w));
-    if (rel && isProtected(rel, cfg)) deny(`« ${rel} » est un fichier de gouvernance ; écris une proposition dans docs/proposals/`, [3, 3, 2, 3, 1, 3, 4, 4, 3, 1]);
+    if (rel && (isProtected(rel, cfg) || isProtected(`${rel.replace(/\/$/, '')}/`, cfg))) deny(`« ${rel} » est un fichier de gouvernance ; écris une proposition dans docs/proposals/`, [3, 3, 2, 3, 1, 3, 4, 4, 3, 1]);
   }
 }
 
