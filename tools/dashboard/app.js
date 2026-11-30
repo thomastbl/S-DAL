@@ -3,7 +3,7 @@
   'use strict';
   const STATIONS = ['brouillon', 'approuvée', 'en cours', 'en revue', 'terminée'];
   const TABS = [['specs', 'Specs'], ['signaux', 'Signaux'], ['activite', 'Activité'], ['carte', 'Carte'], ['gouvernance', 'Gouvernance'], ['reglages', 'Réglages'], ['guide', 'Guide']];
-  const { $, h, day, toast, api, act, markdown, modeChoice, modeNotice, followMode } = window.DASH;
+  const { $, h, day, toast, api, act, markdown, modeChoice, modeNotice, followMode, unsentText, sideText, sentText } = window.DASH;
   let state = null; let tab = 'specs'; let selected = null; let detail = null; let diff = null; const viewed = new Set(); let pending = {}; let settings = null; let map = null; let proposal = null; let archive = null;
 
   /* ------------------------------------------------------------ vues */
@@ -590,6 +590,27 @@
     await refresh();
   }
 
+  /* ------------------------------------------------------------ réglages et validations pas encore sur GitHub */
+  let sendingSettings = false; let side = null;
+  async function sendSettings() {
+    if (sendingSettings) return;
+    sendingSettings = true; render();
+    const r = await act(() => api('/api/send-settings', {}));
+    sendingSettings = false;
+    if (r?.via === 'branche') side = { branch: r.branch, base: r.base, link: r.link }; else if (r) toast(sentText(r));
+    await refresh();
+  }
+  function unsentNotice() {
+    if (side) {
+      return h('div', { class: 'note mode-notice', role: 'status' }, h('p', null, h('b', null, 'Tes réglages attendent d\'être fusionnés sur GitHub. '), sideText(side)),
+        side.link ? h('a', { class: 'button-link', href: side.link, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir sur GitHub') : null,
+        h('button', { onclick: () => { side = null; render(); } }, 'C\'est fait'));
+    }
+    if (!state.unsent) return null;
+    return h('div', { class: 'note mode-notice', role: 'status' }, h('p', null, h('b', null, 'Tes réglages ne sont pas encore sur GitHub. '), unsentText(state.unsent)),
+      h('button', { class: 'primary', disabled: sendingSettings, onclick: sendSettings }, sendingSettings ? 'Un instant…' : 'Envoyer sur GitHub'));
+  }
+
   /* ------------------------------------------------------------ boucle */
   function render() {
     if (!state) return;
@@ -609,7 +630,7 @@
     const views = { specs: viewSpecs, signaux: viewSignals, activite: viewActivity, carte: viewMap, gouvernance: viewGovernance, reglages: viewSettings, guide: viewGuide };
     const focused = document.activeElement;
     const keep = focused && focused.id && $('view').contains(focused) ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd } : null;
-    $('view').replaceChildren(...[modeNotice(render), ...views[tab]()].flat().filter(Boolean));
+    $('view').replaceChildren(...[modeNotice(render), unsentNotice(), ...views[tab]()].flat().filter(Boolean));
     if (keep && $(keep.id)) { $(keep.id).focus(); try { $(keep.id).setSelectionRange(keep.start, keep.end); } catch { /* champ sans curseur */ } }
     for (const el of document.querySelectorAll('[data-w]')) el.style.width = `${Math.max(4, Number(el.dataset.w) * 100)}%`;
   }

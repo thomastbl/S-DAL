@@ -223,6 +223,10 @@ export function openBranch(name) {
   return { ok: true, branch: name };
 }
 
+const commitRefused = (commit) => (/tell me who you are|auto-detect email|user\.(name|email)/i.test(commit.err)
+  ? { ok: false, error: 'git ne connaît pas encore ton nom sur cet ordinateur. Dans un terminal, lance une fois : git config --global user.name "Ton Nom" puis git config --global user.email "ton@adresse", et recommence.' }
+  : { ok: false, error: `Enregistrement refusé : ${lastLines(commit.err || commit.out)}` });
+
 /** Enregistre les approbations et les statuts de specs modifiés, puis les envoie sur la branche distante du même nom. */
 export function sendApprovals() {
   const remote = remoteName();
@@ -235,12 +239,7 @@ export function sendApprovals() {
     if (!git(['add', '--', APPROVALS_DIR, SPEC_DIR]).ok) return { ok: false, error: 'Impossible de préparer l\'enregistrement.' };
     // L'humain enregistre ici ses propres approbations : les contrôles de code n'ont rien à y vérifier.
     const commit = git(['commit', '--no-verify', '-m', `chore: approbation ${ids.join(', ') || 'de specs'} depuis le tableau de bord`, '--', APPROVALS_DIR, SPEC_DIR]);
-    if (!commit.ok) {
-      if (/tell me who you are|auto-detect email|user\.(name|email)/i.test(commit.err)) {
-        return { ok: false, error: 'git ne connaît pas encore ton nom sur cet ordinateur. Dans un terminal, lance une fois : git config --global user.name "Ton Nom" puis git config --global user.email "ton@adresse", et recommence.' };
-      }
-      return { ok: false, error: `Enregistrement refusé : ${lastLines(commit.err || commit.out)}` };
-    }
+    if (!commit.ok) return commitRefused(commit);
   }
   const push = git(['push', '--set-upstream', remote, `HEAD:refs/heads/${here}`], { timeout: 90_000 });
   if (!push.ok) return { ok: false, error: `Envoi refusé par le dépôt distant : ${lastLines(push.err)}` };
@@ -262,6 +261,88 @@ export function updateFolder() {
   const ff = git(['merge', '--ff-only', `${remote}/${here}`]);
   if (!ff.ok) return { ok: false, error: 'Ton dossier et le dépôt distant ont chacun des changements que l\'autre n\'a pas : la mise à jour automatique est impossible. Demande à Claude Code de les réunir.' };
   return { ok: true, branch: here, updated: Number(git(['rev-list', '--count', `${before}..HEAD`]).out || 0) };
+}
+
+/* ---- Réglages et validations de l'humain. Un changement de mode, un réglage ou une validation des fichiers de règles
+        faits dans le tableau de bord n'existent d'abord que sur cet ordinateur ; les fils cloud lisent le dépôt distant.
+        On n'envoie que ce que l'humain a validé : un fichier de gouvernance encore « à valider » reste ici. */
+const LOCK_FILE = 'checks/integrity.lock';
+const SETTINGS_COMMIT = 'chore: réglages et validations depuis le tableau de bord';
+const FROM_DASHBOARD = /depuis le tableau de bord$/;
+const PROTECTED_BRANCH = /protected branch|GH006|GH013|rule violations|push declined|pre-receive hook declined/i;
+// Avant chaque envoi, le hook pre-push du projet passe les contrôles : un projet avec des tests peut y mettre du temps.
+const PUSH_TIMEOUT = 300_000;
+/** Les contrôles rouges qui ont arrêté un envoi avant qu'il parte (hook pre-push), ou null si le refus vient d'ailleurs. */
+function failedChecks(push) {
+  if (/\[(remote )?rejected\]/.test(push.err)) return null;
+  const red = [...push.raw.matchAll(/^\s*\[ÉCHEC \]\s+(\S+)\s+(.+)$/gm)].map((m) => `${m[1]} : ${m[2].trim()}`);
+  return red.length ? red : null;
+}
+/** Les enregistrements de cette branche qui ne sont sur aucune branche du dépôt distant : leur titre, du plus récent au plus ancien. */
+const unsentCommits = (remote) => git(['log', '--format=%s', 'HEAD', '--not', `--remotes=${remote}`]).out.split('\n').filter(Boolean);
+
+/**
+ * Ce que l'humain a réglé ou validé ici et qui n'est pas encore sur le dépôt distant. `pending` : les fichiers de
+ * gouvernance pas encore validés (integrityDiff) ; `null` s'il n'y a pas de verrou, et alors rien n'est proposé.
+ * Ne vaut que sur la branche principale : ailleurs, ces fichiers partent avec le travail de la branche.
+ */
+export function settingsToSend(cfg, pending) {
+  const none = { files: [], commits: 0 };
+  const remote = remoteName();
+  if (!remote || !pending) return none;
+  const base = defaultBranch(remote);
+  if (!base || current() !== base) return none;
+  const waiting = new Set(pending.map((d) => d.file));
+  const mine = (f) => f === LOCK_FILE || (isProtected(f, cfg) && !waiting.has(f) && !f.startsWith(`${APPROVALS_DIR}/`) && !f.startsWith(`${SPEC_DIR}/`));
+  const files = statusFiles(['--untracked-files=all']).map((f) => f.replace(/^"|"$/g, '')).filter((f) => !f.includes(' -> ') && mine(f));
+  return { files, commits: unsentCommits(remote).filter((subject) => FROM_DASHBOARD.test(subject)).length, base };
+}
+
+/**
+ * Enregistre ces fichiers et les envoie sur la branche principale du dépôt distant. Si celle-ci a avancé entre-temps,
+ * l'enregistrement est reporté par-dessus ; s'il ne s'y reporte pas proprement, rien n'est envoyé. Si le dépôt refuse
+ * l'envoi direct (branche protégée), l'enregistrement part sur une branche « reglages/… » à fusionner par une PR.
+ */
+export function sendSettings(cfg, pending) {
+  const remote = remoteName();
+  if (!remote) return { ok: false, error: 'Ce projet n\'est relié à aucun dépôt distant.' };
+  const base = defaultBranch(remote);
+  if (!base || current() !== base) return { ok: false, error: `Les réglages s'envoient depuis la branche principale${base ? ` (${base})` : ''} : ce dossier est ouvert sur une autre branche.` };
+  if (!pending) return { ok: false, error: 'Le verrou des fichiers de règles est absent : rien ne peut être envoyé comme validé. Lance d\'abord : node checks/run.mjs --relock' };
+  const { files } = settingsToSend(cfg, pending);
+  if (files.length) {
+    if (!git(['add', '--', ...files]).ok) return { ok: false, error: 'Impossible de préparer l\'enregistrement.' };
+    // L'humain enregistre ici ses propres réglages et validations : les contrôles de code n'ont rien à y vérifier.
+    const commit = git(['commit', '--no-verify', '-m', SETTINGS_COMMIT, '--', ...files]);
+    if (!commit.ok) return commitRefused(commit);
+  }
+  const waiting = unsentCommits(remote);
+  if (!waiting.length) return { ok: true, branch: base, sent: 0 };
+  const foreign = waiting.filter((subject) => !FROM_DASHBOARD.test(subject));
+  if (foreign.length) return { ok: false, error: `Des enregistrements qui ne viennent pas du tableau de bord attendent sur ${base} (« ${foreign[0]} »${foreign.length > 1 ? '…' : ''}) : ils doivent passer par une PR, pas par cet envoi. Demande à Claude Code de s'en occuper.` };
+
+  const f = git(['fetch', remote, base], { timeout: 90_000 });
+  if (!f.ok) return { ok: false, error: `Impossible de joindre le dépôt distant : ${lastLines(f.err) || 'pas de réponse'}. Tes réglages sont enregistrés ici : renvoie-les quand la connexion est revenue.` };
+  if (Number(git(['rev-list', '--count', `HEAD..${remote}/${base}`]).out || 0) > 0) {
+    const rebase = git(['rebase', '--autostash', `${remote}/${base}`], { timeout: 60_000 });
+    if (!rebase.ok) {
+      git(['rebase', '--abort']);
+      return { ok: false, error: `Le dépôt distant a reçu entre-temps un changement qui touche les mêmes fichiers que tes réglages : l'envoi automatique est impossible. Tes réglages sont enregistrés ici. Demande à Claude Code de les réunir avec ${base}.` };
+    }
+  }
+  const push = git(['push', remote, `HEAD:refs/heads/${base}`], { timeout: PUSH_TIMEOUT });
+  if (push.ok) return { ok: true, branch: base, sent: waiting.length };
+  const red = failedChecks(push);
+  if (red) return { ok: false, error: `Les contrôles du projet passent avant chaque envoi, et ils sont rouges (${red.slice(0, 3).join(' ; ')}). Tes réglages sont enregistrés ici : remets les contrôles au vert, en validant les fichiers de règles s'il en reste, puis renvoie.` };
+  if (!PROTECTED_BRANCH.test(push.err)) return { ok: false, error: `Envoi refusé par le dépôt distant : ${lastLines(push.err)}` };
+  // La branche principale n'accepte que des PR : l'enregistrement part sur une branche à part, que l'humain fusionne.
+  // Les contrôles viennent de passer sur ce même enregistrement (premier envoi) : on ne les repasse pas une seconde fois.
+  const side = `reglages/${new Date().toISOString().slice(0, 16).replace(/[-:]/g, '').replace('T', '-')}`;
+  const pushed = git(['push', '--no-verify', remote, `HEAD:refs/heads/${side}`], { timeout: 90_000 });
+  if (!pushed.ok) return { ok: false, error: `Envoi refusé par le dépôt distant : ${lastLines(pushed.err)}` };
+  git(['fetch', remote, side], { timeout: 90_000 });
+  const url = git(['remote', 'get-url', remote]).out.replace(/^git@github\.com:/, 'https://github.com/').replace(/\.git$/, '');
+  return { ok: true, via: 'branche', branch: side, base, sent: waiting.length, link: /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+$/.test(url) ? `${url}/compare/${base}...${side}?expand=1` : null };
 }
 
 /** Nouvel examen de l'outil GitHub (après son installation ou sa connexion). */

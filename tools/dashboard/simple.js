@@ -3,11 +3,12 @@
 // Tout ce qui est affiché est calculé par le serveur (tools/dashboard-simple.mjs) ; ici, on ne fait que le montrer.
 (() => {
   'use strict';
-  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode } = window.DASH;
+  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode, unsentText, sideText, sentText } = window.DASH;
   let view = null; let last = ''; let busy = null;
   let diff = null; const seen = new Set();          // fichiers de règles : celui qui est ouvert, ceux qui ont été regardés
   const unfolded = new Map();                       // sections dépliées ou repliées à la main, par identifiant
   let fullSpec = null; let settingsOpen = false; let fetched = false;
+  let side = null;                                  // réglages partis sur une branche à fusionner (envoi direct refusé par GitHub)
   let tell = null;                                  // accord envoyé, mais le fil n'a pas pu être prévenu d'ici : message à lui transmettre
 
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
@@ -66,6 +67,10 @@
     try { await api('/api/approve', { id: a.id, hash: a.hash }); } catch (e) { await goHome(home); throw e; }
     await deliver(a, home);
   });
+  const sendSettings = () => during('reglages', async () => {
+    const r = await api('/api/send-settings', {});
+    if (r.via === 'branche') side = { branch: r.branch, base: r.base, link: r.link }; else toast(sentText(r));
+  });
   const sendAgreement = (t) => during('envoi', () => deliver({ branch: t.branch, thread: t.thread }, t.base));
   const readSpec = (id) => act(async () => { fullSpec = fullSpec?.id === id ? null : await api(`/api/spec?id=${encodeURIComponent(id)}`); render(); });
 
@@ -105,6 +110,21 @@
         t.accord ? agreeButton(t.accord, 'primary') : null,
         t.thread ? external(t.thread, 'Ouvrir la conversation', t.accord ? 'button-link' : 'button-link primary') : null,
         h('button', { onclick: () => copy(draft, null, 'Début de réponse copié : colle-le dans ta conversation avec Claude') }, 'Copier un début de réponse')));
+  }
+
+  function cardSettings(t) {
+    return h('article', { class: 'card todo', 'data-key': 'todo:reglages' },
+      h('h3', null, 'Tes réglages ne sont pas encore sur GitHub'),
+      h('p', null, unsentText(t)),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: sendSettings }, working('Envoyer sur GitHub', 'reglages'))));
+  }
+  function cardSide() {
+    return h('article', { class: 'card todo', 'data-key': 'todo:branche-reglages' },
+      h('h3', null, 'Tes réglages attendent d\'être fusionnés sur GitHub'),
+      h('p', null, sideText(side)),
+      h('div', { class: 'actions' },
+        side.link ? external(side.link, 'Ouvrir la demande de fusion sur GitHub', 'button-link primary') : null,
+        h('button', { onclick: () => { side = null; render(); } }, 'C\'est fait')));
   }
 
   function cardSend(t) {
@@ -168,7 +188,7 @@
       h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: update }, working('Mettre à jour ce dossier', 'update'))));
   }
 
-  const TODO = { regles: cardRules, question: cardQuestion, envoi: cardSend, fusion: cardMerge, controles: cardChecks, retard: cardBehind };
+  const TODO = { regles: cardRules, reglages: cardSettings, question: cardQuestion, envoi: cardSend, fusion: cardMerge, controles: cardChecks, retard: cardBehind };
 
   /* ------------------------------------------------------------ « En cours » : ce que Claude a compris, où il en est */
   function track(w) {
@@ -299,7 +319,7 @@
     $('view').replaceChildren(...[
       modeNotice(render),
       h('section', { class: `hero tone-${hd.tone}` }, h('h1', null, hd.text), hd.sub ? h('p', null, hd.sub) : null),
-      view.todo.length || tell ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), tell ? cardTell() : null, view.todo.map((t) => TODO[t.kind]?.(t))) : null,
+      view.todo.length || tell || side ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), side ? cardSide() : null, tell ? cardTell() : null, view.todo.map((t) => TODO[t.kind]?.(t))) : null,
       view.work.length ? h('section', { class: 'block', 'aria-labelledby': 'h-cours' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-cours' }, 'En cours')), view.work.map(cardWork)) : null,
       sectionHealth(), sectionNext(), sectionDone(), sectionHelp(), sectionSettings(),
     ].flat().filter(Boolean));
@@ -307,7 +327,7 @@
   }
 
   const todoKeys = (v) => new Set((v?.todo ?? []).map((t) => `${t.kind}:${t.spec ?? t.branch ?? ''}`));
-  const ARRIVED = { regles: 'des règles du projet ont changé', question: 'Claude a une question', envoi: 'ton accord n\'est pas encore parti', fusion: 'une demande est prête à fusionner', controles: 'un contrôle est rouge', retard: 'ton dossier a du retard' };
+  const ARRIVED = { regles: 'des règles du projet ont changé', reglages: 'tes réglages ne sont pas encore sur GitHub', question: 'Claude a une question', envoi: 'ton accord n\'est pas encore parti', fusion: 'une demande est prête à fusionner', controles: 'un contrôle est rouge', retard: 'ton dossier a du retard' };
   async function refresh(force = true) {
     try {
       const next = await api(`/api/simple${force ? '?frais=1' : ''}`);

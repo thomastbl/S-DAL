@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modeOf, plainSpec, plainReason, stageOf, healthView, simpleView, simpleNudge, fileKind, mergeGuard } from './dashboard-simple.mjs';
+import { modeOf, plainSpec, plainReason, stageOf, healthView, simpleView, simpleNudge, unsentView, fileKind, mergeGuard } from './dashboard-simple.mjs';
 
 const SPEC = `---
 id: SPEC-0003
@@ -338,4 +338,22 @@ test('simpleNudge : après un accord, le fil reprend avec la commande du mode si
   assert.doesNotMatch(text, /implement/);
   assert.equal(simpleNudge('claude/fil-1', { approved: [], running: ['SPEC-0003'], review: [] }), null);
   assert.equal(simpleNudge('claude/fil-1'), null);
+});
+
+test('unsentView : ce qui a été réglé ou validé ici et n\'est pas encore sur GitHub, dit en clair', () => {
+  assert.equal(unsentView(null), null);
+  assert.equal(unsentView({ files: [], commits: 0 }), null);
+  assert.deepEqual(unsentView({ files: ['project.config.json', 'CLAUDE.md', '.claude/settings.json', 'checks/integrity.lock'], commits: 0, base: 'main' }),
+    { what: ['les réglages du projet', 'les consignes données à Claude', 'un réglage de Claude Code', 'ta validation des fichiers de règles'], files: 4, saved: false, base: 'main' });
+  assert.deepEqual(unsentView({ files: ['.claude/hooks/a.mjs', '.claude/hooks/b.mjs'], commits: 0 }).what, ['un garde-fou'], 'pas de doublon');
+  assert.deepEqual(unsentView({ files: [], commits: 1, base: 'main' }), { what: [], files: 0, saved: true, base: 'main' });
+});
+
+test('simpleView : des réglages pas encore envoyés deviennent une action, après les fichiers de règles à valider', () => {
+  const settings = { files: ['project.config.json', 'checks/integrity.lock'], commits: 0, base: 'main' };
+  const v = simpleView({ ...base, settings, integrity: [{ file: 'CLAUDE.md', change: 'modifié', hash: 'abc' }] });
+  assert.deepEqual(v.todo.map((t) => t.kind), ['regles', 'reglages']);
+  assert.deepEqual(v.todo[1].what, ['les réglages du projet', 'ta validation des fichiers de règles']);
+  assert.equal(v.headline.tone, 'toi');
+  assert.deepEqual(simpleView({ ...base, settings: { files: [], commits: 0 } }).todo, []);
 });
