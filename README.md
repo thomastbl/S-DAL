@@ -171,6 +171,24 @@ dans ton navigateur, déjà connectée. En ligne de commande : `node tools/dashb
 Si la page demande un code, c'est le **code à six chiffres affiché dans la fenêtre noire**. Deux tableaux de bord
 peuvent tourner en même temps : chacun prend le premier port libre.
 
+**Deux pages, selon le mode de travail du projet** (réglage `mode` de `project.config.json`, `"simple"` ou
+`"complet"`). Le mode se change depuis le tableau de bord lui-même : bouton *Réglages* de la page simple, ou onglet
+*Réglages* de la page complète. Le changement est écrit pour toi, les fichiers dérivés sont régénérés et le verrou
+d'intégrité suit ; un fichier de gouvernance déjà modifié et pas encore relu reste, lui, à valider. Claude prend le
+nouveau mode en compte à sa prochaine conversation.
+
+**Page du mode simple.** Une seule colonne, sans commande à retenir :
+
+| Partie | Ce que tu y lis |
+|---|---|
+| La phrase du haut | à qui c'est le tour : toi, Claude, ou personne |
+| À toi | ce qui attend ton action : une question de Claude avant de coder, une demande prête à **fusionner** (avec ce qu'il te reste à essayer toi-même), des fichiers de règles à relire et **valider**, un contrôle rouge à faire corriger, ton dossier en retard sur GitHub |
+| En cours | chaque demande, étape par étape (compris, tests et code, relecture, à fusionner, livré), et **ce que Claude a compris** : ta demande mot pour mot, l'objectif, ce qui sera fait ou non, les critères |
+| Contrôles | vert, ambre ou rouge, regroupés par ce qu'ils protègent ; le détail de chaque contrôle se déplie |
+| Livré | les demandes terminées |
+
+**Page du mode complet.** Elle montre tout, onglet par onglet :
+
 | Onglet | Ce que tu y fais |
 |---|---|
 | Specs | voir chaque spec avancer de station en station, avec une couleur par état ; chercher, filtrer par état, trier, consulter les archives ; voir, en tête de page et dans chaque spec, **l'étape qui t'attend** ; lire une spec et l'**approuver** ; la marquer terminée ou l'abandonner |

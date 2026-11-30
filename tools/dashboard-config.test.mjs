@@ -1,0 +1,135 @@
+// Ces tests travaillent sur une copie jetable du dossier, jamais sur le projet : ils y changent la configuration
+// comme le ferait l'humain depuis son tableau de bord, et regardent ce que devient le verrou d'intégrité.
+import { test, before, after, beforeEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { appendFileSync, cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+
+const TEMPLATE = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const SKIP = new Set(['.git', 'node_modules']);
+let dir; let lib; let governance; let configFile; let lockFile; let cleanConfig;
+const load = (file) => import(pathToFileURL(join(dir, file)).href);
+const pending = () => governance.integrityDiff(lib.loadConfig({ fresh: true })).map((d) => `${d.change} ${d.file}`).sort();
+const config = () => JSON.parse(readFileSync(configFile, 'utf8'));
+
+before(async () => {
+  dir = mkdtempSync(join(tmpdir(), 'sdal-reglage-'));
+  cpSync(TEMPLATE, dir, { recursive: true, filter: (src) => { const rel = src.slice(TEMPLATE.length + 1); return !SKIP.has(rel.split(sep)[0]) && rel !== join('.claude', 'state'); } });
+  lib = await load('checks/lib.mjs');
+  governance = await load('checks/governance.mjs');
+  configFile = join(dir, 'project.config.json'); lockFile = join(dir, 'checks', 'integrity.lock');
+  cleanConfig = readFileSync(configFile, 'utf8');
+});
+after(() => rmSync(dir, { recursive: true, force: true }));
+beforeEach(() => {
+  writeFileSync(configFile, cleanConfig);
+  rmSync(join(dir, 'tools', 'intrus.mjs'), { force: true });
+  for (const f of ['risk-grid.md', 'false-positives.md']) cpSync(join(TEMPLATE, 'docs', 'quality', f), join(dir, 'docs', 'quality', f));
+  governance.relock(lib.loadConfig({ fresh: true }));
+});
+
+test('changer de mode : le réglage est écrit et le verrou suit, rien ne reste à valider', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  assert.deepEqual(pending(), []);
+  const r = setMode('simple');
+  assert.equal(r.ok, true, r.error);
+  assert.equal(config().mode, 'simple');
+  assert.deepEqual(pending(), []);
+  assert.equal(setMode('complet').ok, true);
+  assert.equal(config().mode, 'complet');
+  assert.deepEqual(pending(), []);
+});
+
+test('le réglage « mode » se place juste après « project » s\'il n\'existait pas, et reste à sa place sinon', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  const { mode: _absent, ...sans } = config();
+  writeFileSync(configFile, `${JSON.stringify(sans, null, 2)}\n`);
+  governance.relock(lib.loadConfig({ fresh: true }));
+  setMode('simple');
+  assert.deepEqual(Object.keys(config()).slice(0, 2), ['project', 'mode']);
+  const order = Object.keys(config());
+  setMode('complet');
+  assert.deepEqual(Object.keys(config()), order);
+});
+
+test('demander le mode déjà en place ne réécrit rien', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  const lock = readFileSync(lockFile, 'utf8');
+  const r = setMode('complet');
+  assert.equal(r.ok, true);
+  assert.equal(r.unchanged, true);
+  assert.equal(readFileSync(configFile, 'utf8'), cleanConfig);
+  assert.equal(readFileSync(lockFile, 'utf8'), lock);
+});
+
+test('une valeur de mode inconnue est refusée sans rien écrire', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  for (const bad of ['rapide', '', null, 3]) assert.equal(setMode(bad).ok, false);
+  assert.equal(readFileSync(configFile, 'utf8'), cleanConfig);
+});
+
+test('ce que l\'humain n\'a pas encore relu reste à valider après un changement de mode', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  appendFileSync(join(dir, 'docs', 'quality', 'risk-grid.md'), '\nligne ajoutée sans validation\n');
+  writeFileSync(join(dir, 'tools', 'intrus.mjs'), 'export const intrus = true;\n');
+  const before = pending();
+  assert.deepEqual(before, ['ajouté tools/intrus.mjs', 'modifié docs/quality/risk-grid.md']);
+  const r = setMode('simple');
+  assert.equal(r.ok, true, r.error);
+  assert.equal(r.kept, 2);
+  assert.equal(config().mode, 'simple');
+  assert.deepEqual(pending(), before);
+});
+
+test('une configuration déjà modifiée hors du tableau de bord reste à valider', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  const raw = config(); raw.limits.diffLines = 4000;
+  writeFileSync(configFile, `${JSON.stringify(raw, null, 2)}\n`);
+  assert.deepEqual(pending(), ['modifié project.config.json']);
+  assert.equal(setMode('simple').ok, true);
+  assert.equal(config().mode, 'simple');
+  assert.deepEqual(pending(), ['modifié project.config.json']);
+});
+
+test('une configuration refusée par les contrôles est annulée : réglages et verrou reviennent tels quels', async () => {
+  const { changeConfig } = await load('tools/dashboard-config.mjs');
+  appendFileSync(join(dir, 'docs', 'quality', 'risk-grid.md'), '\nligne ajoutée sans validation\n');
+  const lock = readFileSync(lockFile, 'utf8');
+  const r = changeConfig((raw) => { raw.gate.mode = 'n\'importe quoi'; });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /rétablie/);
+  assert.equal(readFileSync(configFile, 'utf8'), cleanConfig);
+  assert.equal(readFileSync(lockFile, 'utf8'), lock);
+  assert.deepEqual(pending(), ['modifié docs/quality/risk-grid.md']);
+});
+
+test('un fichier de gouvernance supprimé sans validation reste signalé après un changement de mode', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  rmSync(join(dir, 'docs', 'quality', 'false-positives.md'));
+  assert.deepEqual(pending(), ['supprimé docs/quality/false-positives.md']);
+  assert.equal(setMode('simple').ok, true);
+  assert.deepEqual(pending(), ['supprimé docs/quality/false-positives.md']);
+});
+
+test('sans verrou d\'intégrité, changer de mode n\'en crée pas : rien n\'est validé à la place de l\'humain', async () => {
+  const { setMode, changeConfig } = await load('tools/dashboard-config.mjs');
+  writeFileSync(join(dir, 'tools', 'intrus.mjs'), 'export const intrus = true;\n');
+  rmSync(lockFile);
+  const r = setMode('simple');
+  assert.equal(r.ok, true, r.error);
+  assert.equal(config().mode, 'simple');
+  assert.equal(existsSync(lockFile), false);
+  assert.equal(governance.integrityDiff(lib.loadConfig({ fresh: true })), null);
+  assert.equal(changeConfig((raw) => { raw.gate.mode = 'n\'importe quoi'; }).ok, false);
+  assert.equal(existsSync(lockFile), false, 'une configuration refusée ne crée pas de verrou non plus');
+});
+
+test('un verrou illisible arrête tout avant la moindre écriture', async () => {
+  const { setMode } = await load('tools/dashboard-config.mjs');
+  writeFileSync(lockFile, '{ verrou abîmé');
+  assert.throws(() => setMode('simple'));
+  assert.equal(readFileSync(configFile, 'utf8'), cleanConfig);
+  assert.equal(readFileSync(lockFile, 'utf8'), '{ verrou abîmé');
+});

@@ -1,108 +1,14 @@
-// Tableau de bord — page. Aucun contenu de fichier n'est injecté comme HTML : tout passe par des nœuds texte.
+// Tableau de bord — page du mode complet. Les briques communes (appairage, appels, rendu) sont dans core.js.
 (() => {
   'use strict';
   const STATIONS = ['brouillon', 'approuvée', 'en cours', 'en revue', 'terminée'];
   const TABS = [['specs', 'Specs'], ['signaux', 'Signaux'], ['activite', 'Activité'], ['carte', 'Carte'], ['gouvernance', 'Gouvernance'], ['reglages', 'Réglages'], ['guide', 'Guide']];
-  let token = sessionStorage.getItem('jeton');
+  const { $, h, day, toast, api, act, markdown, modeChoice, modeNotice, followMode } = window.DASH;
   let state = null; let tab = 'specs'; let selected = null; let detail = null; let diff = null; const viewed = new Set(); let pending = {}; let settings = null; let map = null; let proposal = null; let archive = null;
-
-  const $ = (id) => document.getElementById(id);
-  /** Crée un élément. Les enfants de type chaîne deviennent des nœuds texte, jamais du HTML. */
-  function h(tag, attrs, ...kids) {
-    const el = document.createElement(tag);
-    for (const [k, v] of Object.entries(attrs || {})) {
-      if (v === false || v === null || v === undefined) continue;
-      if (k === 'class') el.className = v; else if (k.startsWith('on')) el.addEventListener(k.slice(2), v); else el.setAttribute(k, v === true ? '' : v);
-    }
-    for (const kid of kids.flat()) if (kid !== null && kid !== undefined && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
-    return el;
-  }
-  const day = (iso) => (iso ? new Date(iso).toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-  function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = `toast show${bad ? ' bad' : ''}`; clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.className = 'toast'; }, bad ? 7000 : 3500); }
-
-  async function api(path, body) {
-    const res = await fetch(path, {
-      method: body ? 'POST' : 'GET',
-      headers: { 'X-Dashboard-Token': token || '', ...(body ? { 'Content-Type': 'application/json' } : {}) },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (res.status === 401) { token = null; sessionStorage.removeItem('jeton'); showPairing(); throw new Error('Session non appairée.'); }
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) { const err = new Error(data.error || `Erreur ${res.status}`); err.data = data; throw err; }
-    return data;
-  }
-  const act = async (fn, okMsg) => { try { const r = await fn(); if (okMsg) toast(okMsg); return r; } catch (e) { toast(e.message, true); return null; } };
-
-  /* ------------------------------------------------------------ appairage */
-  function showPairing() { $('app').hidden = true; $('pairing').hidden = false; $('code').focus(); }
-  /** Le lanceur ouvre la page avec une clé à usage unique dans l'adresse : elle remplace la saisie du code. */
-  async function autoPair() {
-    const m = location.hash.match(/^#k=([\w-]+)$/);
-    if (!m) return;
-    history.replaceState(null, '', location.pathname);
-    try {
-      const res = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key: m[1] }) });
-      const data = await res.json();
-      if (res.ok) { token = data.token; sessionStorage.setItem('jeton', token); return; }
-      if (!token) $('pair-error').textContent = data.used
-        ? 'Cette ouverture automatique a déjà servi dans une autre page. Si ce n\'était pas toi, ferme la fenêtre du tableau de bord. Sinon, saisis le code.'
-        : data.error;
-    } catch { /* saisie du code */ }
-  }
-  $('pair-form').addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    $('pair-error').textContent = '';
-    try {
-      const res = await fetch('/api/pair', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: $('code').value }) });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error);
-      token = data.token; sessionStorage.setItem('jeton', token);
-      $('pairing').hidden = true; $('app').hidden = false; $('code').value = '';
-      await refresh();
-    } catch (e) { $('pair-error').textContent = e.message; }
-  });
-
-  /* ------------------------------------------------------------ rendu sûr d'un texte Markdown simple */
-  function inline(text) {
-    const out = [];
-    for (const part of String(text).split(/(`[^`]+`|\*\*[^*]+\*\*)/)) {
-      if (/^`[^`]+`$/.test(part)) out.push(h('code', null, part.slice(1, -1)));
-      else if (/^\*\*[^*]+\*\*$/.test(part)) out.push(h('b', null, part.slice(2, -2)));
-      else if (part) out.push(part);
-    }
-    return out;
-  }
-  function markdown(text, { contractLimit = false } = {}) {
-    const root = h('div', { class: 'doc' });
-    const lines = text.replace(/^---[\s\S]*?\n---\n?/, '').split('\n');
-    let list = null; let code = null; let para = [];
-    const flush = () => { if (para.length) { root.append(h('p', null, inline(para.join(' ')))); para = []; } list = null; };
-    for (const line of lines) {
-      if (code) { if (/^```/.test(line)) { root.append(h('pre', null, code.join('\n'))); code = null; } else code.push(line); continue; }
-      if (/^```/.test(line)) { flush(); code = []; continue; }
-      const head = line.match(/^(#{1,4})\s+(.*)$/);
-      if (head) {
-        flush();
-        if (contractLimit && /^6\./.test(head[2])) root.append(h('div', { class: 'limit' }, 'Fin du contrat. Ce qui suit peut évoluer sans nouvelle approbation.'));
-        root.append(h(head[1].length === 1 ? 'h2' : 'h3', null, inline(head[2]))); continue;
-      }
-      const item = line.match(/^\s*[-*]\s+(?:\[([ xX])\]\s+)?(.*)$/);
-      if (item) {
-        if (para.length) { root.append(h('p', null, inline(para.join(' ')))); para = []; }
-        if (!list) { list = h('ul'); root.append(list); }
-        list.append(h('li', { class: item[1] === undefined ? null : `check${item[1] !== ' ' ? ' on' : ''}` }, h('span', null, inline(item[2])))); continue;
-      }
-      if (!line.trim() || /^<!--/.test(line)) { flush(); continue; }
-      list = null; para.push(line.trim());
-    }
-    if (code) root.append(h('pre', null, code.join('\n')));
-    flush();
-    return root;
-  }
 
   /* ------------------------------------------------------------ vues */
   const head = (title, sub, ...actions) => h('div', { class: 'head' }, h('div', null, h('h1', null, title), sub && h('p', { class: 'muted' }, sub)), h('div', { class: 'actions' }, actions));
-  const approvalText = (a) => ({ valide: `Approuvée le ${day(a.date)}${a.par ? ` par ${a.par}` : ''}`, modifiée: 'Contrat modifié depuis l\'approbation', aucune: 'Jamais approuvée' }[a.state]);
+  const approvalText = (a) => ({ valide: `Approuvée le ${day(a.date)}${a.par ? ` par ${a.par}` : ''}`, modifiée: 'Contrat modifié depuis l\'approbation', aucune: 'Jamais approuvée', agent: 'Engagée par Claude en mode simple, pas par toi' }[a.state] ?? 'Jamais approuvée');
 
   /* Tri et filtrage des specs (mémorisés pour l'onglet du navigateur). */
   const SORTS = [['todo', 'À traiter d\'abord'], ['recent', 'Plus récentes d\'abord'], ['old', 'Plus anciennes d\'abord'], ['progress', 'Les plus avancées d\'abord'], ['title', 'Titre, de A à Z']];
@@ -133,7 +39,8 @@
         short: at === 0 ? 'à approuver' : 'à réapprouver', doneTitle: a.state === 'valide' ? approvalText(a) : 'Spec approuvée',
         help: at === 0 ? 'Lis le contrat jusqu\'à la ligne pointillée. En l\'approuvant, tu autorises l\'agent à l\'implémenter tel quel.'
           : a.state === 'modifiée' ? 'Le contrat a changé depuis ton approbation. L\'agent est arrêté tant que tu ne l\'as pas relu et réapprouvé.'
-            : 'Cette spec a un statut engagé sans approbation enregistrée : son statut a été changé hors du tableau de bord.' },
+            : a.state === 'agent' ? 'Claude a engagé cette spec lui-même, en mode simple. En mode complet, c\'est toi qui approuves : relis le contrat, puis approuve-le.'
+              : 'Cette spec a un statut engagé sans approbation enregistrée : son statut a été changé hors du tableau de bord.' },
       { key: 'implementer', who: 'toi', done: at >= 2, title: 'Lancer l\'implémentation', short: 'lancer /implement', doneTitle: 'Implémentation lancée',
         help: 'Dans Claude Code, envoie cette commande :', command: `/implement ${s.id}` },
       { key: 'agent', who: 'agent', done: at >= 3 || (at === 2 && s.tasksTotal > 0 && s.tasksDone === s.tasksTotal), title: 'L\'agent implémente, tâche par tâche',
@@ -562,7 +469,7 @@
           viewSteps(d), actions.length ? h('div', { class: 'actions' }, actions) : null,
           h('dl', { class: 'facts' },
             h('dt', null, 'Statut'), h('dd', null, pill(d.statut), d.archived ? [' ', h('span', { class: 'pill neutral' }, 'archivée')] : null),
-            h('dt', null, 'Approbation'), h('dd', null, h('span', { class: `pill ${{ valide: 'good', modifiée: 'bad', aucune: d.statut === 'brouillon' ? 'neutral' : 'bad' }[a.state]}` }, { valide: 'valide', modifiée: 'à refaire', aucune: 'aucune' }[a.state]), ' ', a.state === 'valide' ? approvalText(a) : ''),
+            h('dt', null, 'Approbation'), h('dd', null, h('span', { class: `pill ${{ valide: 'good', modifiée: 'bad', agent: 'warn', aucune: d.statut === 'brouillon' ? 'neutral' : 'bad' }[a.state] ?? 'neutral'}` }, { valide: 'valide', modifiée: 'à refaire', agent: 'par Claude', aucune: 'aucune' }[a.state] ?? 'aucune'), ' ', a.state === 'valide' ? approvalText(a) : ''),
             h('dt', null, 'Tâches'), h('dd', null, `${d.tasksDone} sur ${d.tasksTotal}`),
             h('dt', null, 'Critères'), h('dd', null, `${d.criteria}${d.manual ? `, dont ${d.manual} à vérifier à la main` : ''}`),
             h('dt', null, 'Revue'), h('dd', null, d.review ? [h('span', { class: `pill ${d.review.verdict === 'REFUSÉ' || d.review.bloquants ? 'bad' : d.review.verdict === 'OK' ? 'good' : 'warn'}` }, d.review.verdict), ` ${d.review.score}/100${d.review.bloquants ? `, ${d.review.bloquants} point(s) bloquant(s)` : ''}`] : 'pas encore faite')),
@@ -657,6 +564,7 @@
     return [
       head('Réglages', 'Chaque changement régénère les réglages de Claude Code. Redémarre Claude Code ensuite pour qu\'il les prenne en compte.',
         h('button', { class: 'primary', disabled: !n, onclick: saveSettings }, n ? `Enregistrer ${n} changement${n > 1 ? 's' : ''}` : 'Aucun changement')),
+      modeChoice('complet', n ? 'Enregistre d\'abord tes changements de réglages : changer de mode recharge la page.' : null),
       h('section', { class: 'panel' }, h('h2', null, 'Fonctionnement'), h('div', { class: 'form' }, settings.filter((s) => !s.group).map(field))),
       h('section', { class: 'panel' }, h('h2', null, 'Niveau de chaque contrôle'),
         h('p', { class: 'muted' }, 'error : bloque en mode bloquant. warn : signale sans bloquer. off : coupé.'), h('div', { class: 'form' }, settings.filter((s) => s.group === 'checks').map(field))),
@@ -693,13 +601,14 @@
     const badges = { specs: waiting && h('span', { class: 'badge' }, waiting), signaux: red && h('span', { class: 'badge rouge' }, red), gouvernance: state.integrity.length && h('span', { class: 'badge rouge' }, state.integrity.length) };
     $('tabs').replaceChildren(...TABS.map(([id, label]) => h('button', { 'aria-current': tab === id ? 'page' : null, onclick: () => { tab = id; render(); $('view').focus(); } }, label, badges[id] || null)));
     $('rail-foot').replaceChildren(
+      h('span', null, 'Mode complet. ', h('button', { class: 'link', onclick: () => { tab = 'reglages'; render(); scrollTo(0, 0); $('view').focus(); } }, 'Passer en mode simple')),
       h('span', null, `Porte de qualité : ${state.mode === 'enforce' ? 'bloquante' : 'avertissement'}`),
       h('span', null, `Approbation : ${state.approvalLevel}`),
       h('span', null, state.stacks.length ? `Piles : ${state.stacks.map((s) => s.name).join(', ')}` : 'Aucune pile initialisée'));
     const views = { specs: viewSpecs, signaux: viewSignals, activite: viewActivity, carte: viewMap, gouvernance: viewGovernance, reglages: viewSettings, guide: viewGuide };
     const focused = document.activeElement;
     const keep = focused && focused.id && $('view').contains(focused) ? { id: focused.id, start: focused.selectionStart, end: focused.selectionEnd } : null;
-    $('view').replaceChildren(...views[tab]().flat().filter(Boolean));
+    $('view').replaceChildren(...[modeNotice(render), ...views[tab]()].flat().filter(Boolean));
     if (keep && $(keep.id)) { $(keep.id).focus(); try { $(keep.id).setSelectionRange(keep.start, keep.end); } catch { /* champ sans curseur */ } }
     for (const el of document.querySelectorAll('[data-w]')) el.style.width = `${Math.max(4, Number(el.dataset.w) * 100)}%`;
   }
@@ -710,6 +619,7 @@
       const same = json === refresh.last && !force;
       const before = state && new Map(state.specs.map((s) => [s.id, turn(s)?.key ?? null]));
       refresh.last = json; state = next;
+      followMode('complet', state.workMode);
       if (same) return;
       // Une étape vient d'arriver pour l'humain pendant qu'il regardait ailleurs : on le lui dit.
       const arrived = before && !force ? state.specs.filter((s) => turn(s) && before.get(s.id) !== turn(s).key) : [];
@@ -722,6 +632,5 @@
       if (!editing) render();
     } catch { /* l'appairage a pris la main */ }
   }
-  autoPair().then(() => { if (token) { $('app').hidden = false; refresh(); } else showPairing(); });
-  setInterval(() => { if (token && document.visibilityState === 'visible') refresh(false); }, 8000);
+  window.DASH.start(refresh);
 })();

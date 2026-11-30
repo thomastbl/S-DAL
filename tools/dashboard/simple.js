@@ -1,0 +1,260 @@
+// Tableau de bord — page du mode simple. Pensée pour quelqu'un qui demande son travail à Claude avec ses mots et ne
+// lit pas le code : ce qui l'attend, ce que Claude a compris et où il en est, l'état des contrôles, ce qui est livré.
+// Tout ce qui est affiché est calculé par le serveur (tools/dashboard-simple.mjs) ; ici, on ne fait que le montrer.
+(() => {
+  'use strict';
+  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode } = window.DASH;
+  let view = null; let last = ''; let busy = null;
+  let diff = null; const seen = new Set();          // fichiers de règles : celui qui est ouvert, ceux qui ont été regardés
+  const unfolded = new Map();                       // sections dépliées ou repliées à la main, par identifiant
+  let fullSpec = null; let settingsOpen = false; let fetched = false;
+
+  const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
+  const lamp = (state) => h('i', { class: `lamp s-${state}`, 'aria-hidden': 'true' });
+  const external = (href, label, cls = 'button-link') => h('a', { class: cls, href, target: '_blank', rel: 'noopener noreferrer' }, label);
+  const working = (label, key) => (busy === key ? 'Un instant…' : label);
+  /** Un bloc repliable qui garde l'état choisi par la personne d'un rafraîchissement à l'autre. */
+  function fold(id, summary, openByDefault, ...content) {
+    const isOpen = unfolded.has(id) ? unfolded.get(id) : openByDefault;
+    return h('details', { class: 'fold', open: isOpen, ontoggle: (e) => unfolded.set(id, e.currentTarget.open) }, h('summary', null, summary), h('div', { class: 'fold-body' }, content));
+  }
+
+  /* ------------------------------------------------------------ actions */
+  async function run(key, fn, okMsg) {
+    if (busy) return null;
+    busy = key; render();
+    const r = await act(fn, okMsg);
+    busy = null;
+    await refresh(true);
+    return r;
+  }
+  const merge = (t) => run(`merge:${t.branch}`, async () => { const r = await api('/api/merge', { branch: t.branch }); await api('/api/fetch', {}).catch(() => null); return r; }, 'Fusionné. Claude clôt la demande à sa prochaine session.');
+  const verify = (t) => run(`verify:${t.branch}`, () => api('/api/verify', { branch: t.branch }), 'Vérifié sur cet ordinateur');
+  const update = () => run('update', () => api('/api/update', {}), 'Dossier mis à jour');
+  const runChecks = () => run('checks', () => api('/api/checks', {}), 'Contrôles lancés : le résultat arrive dans un instant');
+  const reload = () => run('fetch', () => api('/api/fetch', {}), null);
+  const openDiff = (file) => act(async () => { diff = await api(`/api/diff?file=${encodeURIComponent(file)}`); seen.add(`${file}:${diff.hash}`); render(); });
+  const validate = (files) => run('relock', async () => { const r = await api('/api/relock', { seen: files }); diff = null; return r; }, 'Règles validées');
+  const tick = (c, done) => run(`tick:${c.spec}:${c.ca}`, () => api('/api/criterion', { id: c.spec, ca: c.ca, done }));
+  const readSpec = (id) => act(async () => { fullSpec = fullSpec?.id === id ? null : await api(`/api/spec?id=${encodeURIComponent(id)}`); render(); });
+
+  /* ------------------------------------------------------------ « À toi » */
+  function cardRules(t) {
+    const n = t.files.length;
+    const unread = t.files.filter((f) => !seen.has(`${f.file}:${f.hash}`)).length;
+    return h('article', { class: 'card todo' },
+      h('h3', null, n > 1 ? `${n} fichiers de règles ont changé` : 'Un fichier de règles a changé'),
+      h('p', null, 'Ce sont les règles que Claude n\'a pas le droit de changer seul. Regarde ce qui a changé, puis valide si c\'est toi qui l\'as voulu (une mise à jour de S-DAL, un réglage) ou si tu comprends le changement. Dans le doute, ne valide pas et demande à Claude de t\'expliquer.'),
+      h('ul', { class: 'rules' }, t.files.map((f) => h('li', null,
+        h('span', { class: 'rule-what' }, h('b', null, f.kind), ' ', h('span', { class: 'muted' }, `${f.change} · `), h('code', null, f.file)),
+        seen.has(`${f.file}:${f.hash}`) && diff?.file !== f.file ? h('span', { class: 'pill good' }, 'vu') : null,
+        h('button', { 'aria-pressed': diff?.file === f.file ? 'true' : 'false', 'aria-label': `Voir ce qui a changé dans ${f.file}`, onclick: () => openDiff(f.file) }, diff?.file === f.file ? 'Affiché ci-dessous' : 'Voir ce qui a changé')))),
+      diff ? h('pre', { class: 'diff' }, diff.text.split('\n').map((l) => h('span', { class: /^\+(?!\+\+)/.test(l) ? 'add' : /^-(?!--)/.test(l) ? 'del' : null }, `${l}\n`))) : null,
+      h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: unread > 0 || Boolean(busy), onclick: () => validate(t.files) },
+        unread ? `Regarde encore ${plural(unread, 'fichier', 'fichiers')} avant de valider` : working(n > 1 ? `J'ai regardé ces ${n} fichiers, valider` : 'J\'ai regardé ce fichier, valider', 'relock'))));
+  }
+
+  function cardQuestion(t) {
+    const draft = `Pour « ${t.titre} » (${t.spec}) :\n${t.questions.length ? t.questions.map((q) => `${q.id} — `).join('\n') : 'D\'accord, vas-y.'}`;
+    return h('article', { class: 'card todo' },
+      h('h3', null, `Claude a besoin de toi pour « ${t.titre} »`),
+      t.demande ? h('p', { class: 'asked' }, 'Ta demande : ', h('q', null, t.demande)) : null,
+      t.raisons.length ? h('ul', { class: 'plain' }, t.raisons.map((r) => h('li', null, r))) : null,
+      t.questions.length ? h('ol', { class: 'questions' }, t.questions.map((q) => h('li', null, h('span', { class: 'qid' }, q.id), h('span', null, q.text)))) : null,
+      h('p', { class: 'muted' }, 'Réponds-lui dans ta conversation avec lui, avec tes mots. Il n\'écrit pas une ligne de code avant.'),
+      h('div', { class: 'actions' },
+        t.thread ? external(t.thread, 'Ouvrir la conversation', 'button-link primary') : null,
+        h('button', { onclick: () => copy(draft, null, 'Début de réponse copié : colle-le dans ta conversation avec Claude') }, 'Copier un début de réponse')));
+  }
+
+  function cardMerge(t) {
+    const key = `merge:${t.branch}`;
+    const facts = [
+      t.review ? h('span', { class: 'pill good' }, `relecture indépendante : ${t.review.score}/100`) : null,
+      t.pr?.checks && t.pr.checks !== 'aucune' ? h('span', { class: `pill ${t.pr.checks === 'réussies' ? 'good' : t.pr.checks === 'en échec' ? 'bad' : 'warn'}` },
+        t.pr.checks === 'non démarrées' ? 'vérifications GitHub non lancées' : `vérifications GitHub ${t.pr.checks}`) : null,
+      t.pr?.local ? h('span', { class: `pill ${t.pr.local.ok ? 'good' : 'bad'}` }, t.pr.local.ok ? 'vérifié sur cet ordinateur' : 'en échec sur cet ordinateur') : null,
+    ].filter(Boolean);
+    return h('article', { class: 'card todo' },
+      h('h3', null, `« ${t.titre} » est prêt`),
+      t.objectif ? h('p', null, t.objectif) : null,
+      facts.length ? h('div', { class: 'facts-row' }, facts) : null,
+      t.manual.length ? h('div', { class: 'try' }, h('p', null, h('b', null, 'À essayer toi-même'), ' — ce qu\'aucun contrôle ne peut juger à ta place :'),
+        h('ul', { class: 'manual' }, t.manual.map((c) => h('li', null, c.local
+          ? h('label', null, h('input', { type: 'checkbox', checked: c.done, disabled: Boolean(busy), onchange: (e) => tick(c, e.target.checked) }), h('span', null, c.text))
+          : h('label', null, h('input', { type: 'checkbox', disabled: true }), h('span', null, c.text)))))) : null,
+      t.blocked ? h('p', { class: 'note' }, t.blocked) : h('p', { class: 'muted' }, 'Fusionner, c\'est accepter ce travail dans le projet. C\'est la seule étape qui te revient toujours.'),
+      h('div', { class: 'actions' },
+        t.canMerge ? h('button', { class: 'primary', disabled: Boolean(busy), onclick: () => merge(t) }, working('Fusionner', key)) : null,
+        t.verify ? h('button', { class: 'primary', disabled: Boolean(busy), onclick: () => verify(t) }, working('Vérifier sur cet ordinateur', `verify:${t.branch}`)) : null,
+        t.pr?.url ? external(t.pr.url, `Voir la PR #${t.pr.number} sur GitHub`) : t.pulls ? external(t.pulls, 'Voir les PR sur GitHub') : null,
+        t.thread ? external(t.thread, 'Ouvrir la conversation') : null));
+  }
+
+  function cardChecks(t) {
+    return h('article', { class: 'card todo' },
+      h('h3', null, t.items.length > 1 ? `${t.items.length} contrôles sont rouges` : 'Un contrôle est rouge'),
+      h('ul', { class: 'plain' }, t.items.map((i) => h('li', null, h('b', null, i.label), ` — ${i.summary}`))),
+      h('p', { class: 'muted' }, 'Claude ne travaille sur rien en ce moment : demande-lui de corriger. Le message est prêt.'),
+      h('div', { class: 'actions' },
+        h('button', { class: 'primary', onclick: () => copy(t.message, null, 'Message copié : colle-le dans ta conversation avec Claude') }, 'Copier le message pour Claude'),
+        h('button', { disabled: Boolean(busy) || view.health.running, onclick: runChecks }, view.health.running ? 'Contrôles en cours…' : 'Relancer les contrôles')));
+  }
+
+  function cardBehind(t) {
+    return h('article', { class: 'card todo' },
+      h('h3', null, 'Ton dossier a du retard sur GitHub'),
+      h('p', null, `${plural(t.behind, 'changement fusionné n\'est', 'changements fusionnés ne sont')} pas encore sur cet ordinateur. Tant que ton dossier n'est pas à jour, ce tableau de bord montre l'ancien état du projet.`),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: update }, working('Mettre à jour ce dossier', 'update'))));
+  }
+
+  const TODO = { regles: cardRules, question: cardQuestion, fusion: cardMerge, controles: cardChecks, retard: cardBehind };
+
+  /* ------------------------------------------------------------ « En cours » : ce que Claude a compris, où il en est */
+  function track(w) {
+    return h('ol', { class: `track5 who-${w.stage.who ?? 'personne'}`, 'aria-label': `Étape : ${w.stage.label}` }, view.track.map((st, i) =>
+      h('li', { class: i < w.stage.index ? 'passed' : i === w.stage.index ? 'here' : 'later', 'aria-current': i === w.stage.index ? 'step' : null }, h('span', { class: 'dot', 'aria-hidden': 'true' }), h('span', { class: 'lbl' }, st.label))));
+  }
+
+  function understood(w) {
+    const p = w.plain;
+    const fix = `Pour « ${w.titre} » (${w.id}) : ce n'est pas tout à fait ce que je voulais. `;
+    const empty = !p.objectif && !p.inclus.length && !p.criteres.length;
+    return fold(`compris:${w.id}`, 'Ce que Claude a compris', w.stage.index === 0,
+      p.demande ? h('p', { class: 'asked' }, 'Ta demande : ', h('q', null, p.demande)) : null,
+      empty ? h('p', { class: 'muted' }, 'Claude est en train de l\'écrire. Reviens dans un instant.') : null,
+      p.objectif ? h('p', { class: 'goal' }, p.objectif) : null,
+      p.inclus.length || p.exclu.length ? h('div', { class: 'scope' },
+        p.inclus.length ? h('div', null, h('h4', null, 'Ce sera fait'), h('ul', { class: 'plain' }, p.inclus.map((x) => h('li', null, x)))) : null,
+        p.exclu.length ? h('div', null, h('h4', null, 'Ce ne sera pas fait'), h('ul', { class: 'plain' }, p.exclu.map((x) => h('li', null, x)))) : null) : null,
+      p.criteres.length ? h('div', null, h('h4', null, 'Ce sera bon quand'),
+        h('ul', { class: 'criteria' }, p.criteres.map((c) => h('li', { class: c.done ? 'on' : null }, h('span', null, c.text, c.manual ? h('span', { class: 'pill neutral' }, 'à essayer toi-même') : null))))) : null,
+      empty ? null : h('div', { class: 'actions wrong' },
+        h('span', { class: 'muted' }, 'Ce n\'est pas ce que tu voulais ? Dis-le à Claude maintenant, c\'est le moment le moins coûteux.'),
+        h('button', { onclick: () => copy(fix, null, 'Début de message copié : complète-le dans ta conversation avec Claude') }, 'Copier un début de message'),
+        w.local ? h('button', { class: 'link', onclick: () => readSpec(w.id) }, fullSpec?.id === w.id ? 'Fermer la spec complète' : 'Lire la spec complète') : null),
+      fullSpec?.id === w.id ? h('div', { class: 'full-spec' }, markdown(fullSpec.text)) : null);
+  }
+
+  function cardWork(w) {
+    const mine = w.stage.who === 'toi';
+    const tasks = w.plain.taches;
+    const detail = w.stage.key === 'code' && tasks.total ? `${tasks.done} sur ${plural(tasks.total, 'tâche', 'tâches')}.`
+      : w.stage.key === 'relecture' && w.review ? `Première relecture : ${w.review.score}/100${w.review.bloquants ? `, ${plural(w.review.bloquants, 'point à corriger', 'points à corriger')}` : ''}. Claude corrige, puis refait relire.`
+        : w.stage.key === 'fusion' ? 'Voir « À toi », plus haut.' : w.stage.key === 'question' ? 'Voir « À toi », plus haut.' : '';
+    return h('article', { class: `card work${mine ? ' mine' : ''}` },
+      h('div', { class: 'work-head' },
+        h('h3', null, w.titre, ' ', h('span', { class: 'ref' }, w.id)),
+        h('span', { class: `pill ${mine ? 'warn' : 'agent'}` }, mine ? 'à toi' : 'Claude travaille')),
+      track(w),
+      h('p', { class: 'stage' }, h('b', null, `${w.stage.label}.`), detail ? ` ${detail}` : ''),
+      understood(w),
+      w.thread || w.pr ? h('div', { class: 'links' }, w.thread ? external(w.thread, 'Ouvrir la conversation', 'quiet') : null, w.pr ? external(w.pr.url, `PR #${w.pr.number}`, 'quiet') : null) : null);
+  }
+
+  /* ------------------------------------------------------------ contrôles */
+  const HEALTH = { ok: 'Tous les contrôles sont verts', avert: 'Contrôles verts, avec des avertissements', rouge: 'Des contrôles sont rouges', inconnu: 'Les contrôles n\'ont pas encore été lancés sur cet ordinateur' };
+  const TONE = { ok: 'vert', avert: 'avertissement', rouge: 'rouge', ignore: 'sans objet ici' };
+  function sectionHealth() {
+    const hl = view.health;
+    const count = (f) => { const bad = f.items.filter((i) => i.state === 'rouge').length; const warn = f.items.filter((i) => i.state === 'avert').length;
+      return bad ? plural(bad, 'rouge', 'rouges') : warn ? plural(warn, 'avertissement', 'avertissements') : f.items.every((i) => i.state === 'ignore') ? 'sans objet pour l\'instant' : 'vert'; };
+    return h('section', { class: 'block', 'aria-labelledby': 'h-sante' },
+      h('div', { class: 'block-head' }, h('h2', { id: 'h-sante' }, 'Contrôles'),
+        h('button', { disabled: Boolean(busy) || hl.running, onclick: runChecks }, hl.running ? 'Contrôles en cours…' : hl.state === 'inconnu' ? 'Lancer les contrôles' : 'Relancer les contrôles')),
+      h('div', { class: 'card health' },
+        h('div', { class: 'health-head' }, lamp(hl.state), h('div', null, h('b', null, HEALTH[hl.state]),
+          h('p', { class: 'muted' }, hl.at ? `Dernier passage sur cet ordinateur : ${day(hl.at)}. Les mêmes contrôles tournent sur GitHub à chaque PR.` : 'Ils vérifient que le code fonctionne, qu\'il reste bien rangé et que les règles du projet n\'ont pas bougé.'))),
+        hl.families.length ? h('div', { class: 'families' }, hl.families.map((f) => fold(`fam:${f.key}`, [lamp(f.state), h('span', { class: 'fam-label' }, f.label), h('span', { class: 'muted' }, count(f))], false,
+          h('ul', { class: 'checks' }, f.items.map((i) => h('li', null, lamp(i.state), h('div', null, h('span', null, h('code', null, i.label), ` — ${i.summary || TONE[i.state]}`), i.details ? h('pre', { class: 'check-output' }, i.details) : null)))))) ) : null,
+        hl.guards ? h('p', { class: 'muted guards' }, `Garde-fous : ${plural(hl.guards, 'action à risque a été arrêtée ou t\'a été soumise', 'actions à risque ont été arrêtées ou t\'ont été soumises')} récemment. Le détail est dans le tableau de bord complet.`) : null));
+  }
+
+  /* ------------------------------------------------------------ suite, livré, aide, réglages */
+  function sectionNext() {
+    if (!view.next.length) return null;
+    return h('section', { class: 'block' }, h('div', { class: 'block-head' }, h('h2', null, 'La suite prévue')),
+      h('div', { class: 'card' }, h('ol', { class: 'next' }, view.next.slice(0, 5).map((f) => h('li', null, h('b', null, f.titre), f.texte ? ` — ${f.texte}` : ''))),
+        h('p', { class: 'muted' }, view.next.length > 5 ? `Et ${view.next.length - 5} autres. ` : '', 'Pour lancer la suivante, demande-la à Claude avec tes mots.')));
+  }
+  function sectionDone() {
+    if (!view.done.length && !view.archived) return null;
+    const hidden = view.doneTotal - view.done.length + view.archived;
+    return h('section', { class: 'block' }, h('div', { class: 'block-head' }, h('h2', null, 'Livré')),
+      h('div', { class: 'card' },
+        view.done.length ? h('ul', { class: 'done' }, view.done.map((d) => h('li', null, h('span', null, h('b', null, d.titre), ' ', h('span', { class: 'ref' }, d.id)), d.objectif ? h('span', { class: 'muted' }, d.objectif) : null))) : null,
+        hidden > 0 ? h('p', { class: 'muted' }, `${view.done.length ? 'Et ' : ''}${plural(hidden, 'demande plus ancienne', 'demandes plus anciennes')}, rangée${hidden > 1 ? 's' : ''} dans les archives.`) : null));
+  }
+  const HOW = [
+    ['Tu demandes', 'Dans Claude Code, écris ce que tu veux avec tes mots. Pas de commande à retenir.'],
+    ['Claude écrit ce qu\'il a compris', 'C\'est la spec : elle apparaît ici, en clair. Si ta demande est floue ou risquée, il te pose d\'abord une question.'],
+    ['Il code et se fait relire', 'Les tests d\'abord, puis le code. Les contrôles automatiques tournent, et un autre modèle relit le travail.'],
+    ['Tu fusionnes', 'Quand c\'est prêt, la demande arrive dans « À toi ». Tu essaies si besoin, puis tu fusionnes.'],
+  ];
+  function sectionHelp() {
+    const empty = !view.work.length && !view.done.length && !view.archived;
+    return h('section', { class: 'block' }, fold('aide', 'Comment ça marche', empty,
+      h('ol', { class: 'how' }, HOW.map(([title, text], i) => h('li', null, h('span', { class: 'num', 'aria-hidden': 'true' }, String(i + 1)), h('div', null, h('b', null, title), h('p', { class: 'muted' }, text)))))));
+  }
+  function sectionSettings() {
+    if (!settingsOpen) return null;
+    return h('section', { class: 'block', id: 'reglages' }, modeChoice('simple'),
+      h('p', { class: 'muted' }, 'Les autres réglages (niveau de chaque contrôle, modèle du reviewer, seuils) et la vue détaillée des specs sont dans le tableau de bord complet.'));
+  }
+
+  /* ------------------------------------------------------------ rendu */
+  // Chaque rendu reconstruit la page. Pour ne pas renvoyer le clavier en haut, on note où était le focus (la suite des
+  // positions depuis la zone principale) et on le remet au même endroit, ou à défaut sur la zone principale.
+  function focusPath() {
+    const root = $('view'); let el = document.activeElement;
+    if (!el || el === root || !root.contains(el)) return null;
+    const path = [];
+    for (; el !== root; el = el.parentElement) path.unshift([...el.parentElement.children].indexOf(el));
+    return { path, tag: document.activeElement.tagName };
+  }
+  function restoreFocus(keep) {
+    if (!keep) return;
+    let el = $('view');
+    for (const i of keep.path) el = el?.children[i];
+    if (el && el.tagName === keep.tag && !el.disabled) el.focus(); else $('view').focus();
+  }
+  function render() {
+    if (!view) return;
+    const name = view.project?.name || 'Projet';
+    $('project-name').textContent = name;
+    document.title = `${view.todo.length ? `(${view.todo.length}) ` : ''}${name} — tableau de bord`;
+    $('top-actions').replaceChildren(
+      h('button', { disabled: Boolean(busy), onclick: reload }, working('Actualiser', 'fetch')),
+      h('button', { 'aria-expanded': settingsOpen ? 'true' : 'false', onclick: () => { settingsOpen = !settingsOpen; render(); if (settingsOpen) $('reglages')?.scrollIntoView({ block: 'start' }); } }, 'Réglages'));
+    const hd = view.headline;
+    const keep = focusPath();
+    $('view').replaceChildren(...[
+      modeNotice(render),
+      h('section', { class: `hero tone-${hd.tone}` }, h('h1', null, hd.text), hd.sub ? h('p', null, hd.sub) : null),
+      view.todo.length ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), view.todo.map((t) => TODO[t.kind]?.(t))) : null,
+      view.work.length ? h('section', { class: 'block', 'aria-labelledby': 'h-cours' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-cours' }, 'En cours')), view.work.map(cardWork)) : null,
+      sectionHealth(), sectionNext(), sectionDone(), sectionHelp(), sectionSettings(),
+    ].flat().filter(Boolean));
+    restoreFocus(keep);
+  }
+
+  const todoKeys = (v) => new Set((v?.todo ?? []).map((t) => `${t.kind}:${t.spec ?? t.branch ?? ''}`));
+  const ARRIVED = { regles: 'des règles du projet ont changé', question: 'Claude a une question', fusion: 'une demande est prête à fusionner', controles: 'un contrôle est rouge', retard: 'ton dossier a du retard' };
+  async function refresh(force = true) {
+    try {
+      const next = await api(`/api/simple${force ? '?frais=1' : ''}`);
+      followMode('simple', next.workMode);
+      const json = JSON.stringify(next);
+      if (json === last && !force) return;
+      const before = view ? todoKeys(view) : null;
+      last = json; view = next;
+      const fresh = before && !force ? view.todo.filter((t) => !before.has(`${t.kind}:${t.spec ?? t.branch ?? ''}`)) : [];
+      if (fresh.length) toast(`À toi : ${ARRIVED[fresh[0].kind] ?? 'une action t\'attend'}`);
+      if (diff && !view.todo.some((t) => t.kind === 'regles' && t.files.some((f) => f.file === diff.file))) diff = null;
+      render();
+      // Au premier affichage, on demande une fois au dépôt distant où en sont les fils, sans bloquer la page.
+      if (!fetched) { fetched = true; api('/api/fetch', {}).then(() => refresh(true)).catch(() => null); }
+    } catch { /* l'appairage a pris la main */ }
+  }
+  window.DASH.start(refresh);
+})();
