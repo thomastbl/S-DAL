@@ -305,3 +305,6 @@ td.n, th.n { text-align: right; }
 .mode-notice button { flex: none; }
 .rail-foot .link { text-align: left; font-size: 13px; }
 @media (max-width: 860px) { .mode-cards { grid-template-columns: minmax(0, 1fr); } .mode-notice { flex-direction: column; align-items: flex-start; } }
+.unsent-files { margin-top: 6px; }
+.unsent-files summary { cursor: pointer; color: var(--ligne); }
+.unsent-files ul { margin: 6px 0 0; padding-left: 18px; }

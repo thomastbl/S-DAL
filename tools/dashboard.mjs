@@ -96,7 +96,7 @@ function stateView() {
   const proposals = exists('docs/proposals') ? readdirSync(join(ROOT, 'docs/proposals')).filter((f) => f.endsWith('.md') && f !== 'README.md').sort().reverse() : [];
   const pending = integrityDiff(cfg);
   return {
-    project: cfg.project, workMode: modeOf(cfg), unsent: unsentView(settingsToSend(cfg, pending)), mode: cfg.gate?.mode, approvalLevel: cfg.approval?.level, minScore: cfg.roles?.reviewer?.minScore ?? 70, diffLines: cfg.limits?.diffLines ?? 400,
+    project: cfg.project, workMode: modeOf(cfg), unsent: unsentView(unsentSettings(cfg, pending)), mode: cfg.gate?.mode, approvalLevel: cfg.approval?.level, minScore: cfg.roles?.reviewer?.minScore ?? 70, diffLines: cfg.limits?.diffLines ?? 400,
     vision: exists('docs/domain/vision.md'),
     roadmap: roadmap().map((f) => { const s = f.spec ? findSpec(f.spec) : null; return { ...f, statut: s?.statut ?? null, archived: Boolean(s?.archived) }; }),
     domainDocs: exists('docs/domain') ? readdirSync(join(ROOT, 'docs/domain')).filter((f) => f.endsWith('.md') && f !== 'README.md').length : 0,
@@ -191,6 +191,13 @@ function relockSeen(seen) {
   return { ok: true, files: relock(cfg) };
 }
 
+// Ce qui reste à envoyer sur le dépôt distant interroge git : on le garde quelques secondes, sauf après une action.
+let unsentCache = { at: 0, value: null };
+function unsentSettings(cfg, pending) {
+  if (Date.now() - unsentCache.at > 10_000) unsentCache = { at: Date.now(), value: settingsToSend(cfg, pending) };
+  return unsentCache.value;
+}
+
 /* ---------------------------------------------------------------- mode simple */
 
 // L'état des branches interroge GitHub : on le garde une minute, sauf demande explicite (bouton Actualiser, action).
@@ -213,7 +220,7 @@ function simpleState(fresh) {
   const pending = integrityDiff(cfg);
   return {
     project: cfg.project, workMode: modeOf(cfg),
-    ...simpleView({ specs, branches: branchesFull(fresh), integrity: pending ?? [], settings: settingsToSend(cfg, pending), checks, checksRunning, guards: recentGuards(20),
+    ...simpleView({ specs, branches: branchesFull(fresh), integrity: pending ?? [], settings: unsentSettings(cfg, pending), checks, checksRunning, guards: recentGuards(20),
       roadmap: roadmap(), minScore: cfg.roles?.reviewer?.minScore ?? 70, archived: archivedCount(), waiting: waitingOnHuman(), hashOf: contractHash }),
   };
 }
@@ -274,6 +281,7 @@ const server = createServer(async (req, res) => {
     }
 
     const data = await body(req);
+    unsentCache.at = 0;
     if (BRANCH_ACTIONS.has(url.pathname)) branchCache.at = 0;   // la prochaine lecture redemande l'état des branches
     let result;
     if (url.pathname === '/api/approve') { result = approve(String(data.id), String(data.hash), 'tableau de bord'); if (result.ok) say(`${data.id} approuvée`); }

@@ -128,12 +128,15 @@ export const fileKind = (file) => (KINDS.find(([re]) => re.test(file)) ?? [null,
 
 /**
  * Ce que l'humain a réglé ou validé sur cet ordinateur et qui n'est pas encore sur GitHub, dit en clair. `null` : rien.
- * `what` : la nature des fichiers, sans doublon ; `saved` : déjà enregistré ici, il ne reste qu'à envoyer.
+ * `what` : la nature des fichiers, sans doublon ; `names` : leurs noms ; `saved` : déjà enregistré ici, il ne reste
+ * qu'à envoyer ; `side` : déjà parti sur une branche que l'humain doit fusionner (branche principale protégée).
  */
 export function unsentView(settings) {
-  const files = settings?.files ?? [];
-  if (!files.length && !settings?.commits) return null;
-  return { what: [...new Set(files.map(fileKind))], files: files.length, saved: !files.length, base: settings.base ?? null };
+  const names = settings?.files ?? [];
+  const side = settings?.side ?? null;
+  const toSend = names.length > 0 || Boolean(settings?.commits);
+  if (!toSend && !side) return null;
+  return { toSend, what: [...new Set(names.map(fileKind))], names, saved: toSend && !names.length, side, base: settings.base ?? null };
 }
 
 const num = (id) => Number(String(id).replace(/\D/g, ''));

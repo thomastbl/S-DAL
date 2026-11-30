@@ -3,12 +3,11 @@
 // Tout ce qui est affiché est calculé par le serveur (tools/dashboard-simple.mjs) ; ici, on ne fait que le montrer.
 (() => {
   'use strict';
-  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode, unsentText, sideText, sentText } = window.DASH;
+  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode, unsentText, unsentFiles, sideText, sentText } = window.DASH;
   let view = null; let last = ''; let busy = null;
   let diff = null; const seen = new Set();          // fichiers de règles : celui qui est ouvert, ceux qui ont été regardés
   const unfolded = new Map();                       // sections dépliées ou repliées à la main, par identifiant
   let fullSpec = null; let settingsOpen = false; let fetched = false;
-  let side = null;                                  // réglages partis sur une branche à fusionner (envoi direct refusé par GitHub)
   let tell = null;                                  // accord envoyé, mais le fil n'a pas pu être prévenu d'ici : message à lui transmettre
 
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
@@ -67,10 +66,7 @@
     try { await api('/api/approve', { id: a.id, hash: a.hash }); } catch (e) { await goHome(home); throw e; }
     await deliver(a, home);
   });
-  const sendSettings = () => during('reglages', async () => {
-    const r = await api('/api/send-settings', {});
-    if (r.via === 'branche') side = { branch: r.branch, base: r.base, link: r.link }; else toast(sentText(r));
-  });
+  const sendSettings = () => during('reglages', async () => toast(sentText(await api('/api/send-settings', {}))));
   const sendAgreement = (t) => during('envoi', () => deliver({ branch: t.branch, thread: t.thread }, t.base));
   const readSpec = (id) => act(async () => { fullSpec = fullSpec?.id === id ? null : await api(`/api/spec?id=${encodeURIComponent(id)}`); render(); });
 
@@ -113,18 +109,17 @@
   }
 
   function cardSettings(t) {
+    if (!t.toSend) {
+      return h('article', { class: 'card todo', 'data-key': 'todo:reglages' },
+        h('h3', null, 'Tes réglages attendent d\'être fusionnés sur GitHub'),
+        h('p', null, sideText(t.side)),
+        h('p', { class: 'muted' }, 'Une fois la fusion faite, clique sur Actualiser, puis mets ton dossier à jour si la page te le propose.'),
+        t.side.link ? h('div', { class: 'actions' }, external(t.side.link, 'Ouvrir la demande de fusion sur GitHub', 'button-link primary')) : null);
+    }
     return h('article', { class: 'card todo', 'data-key': 'todo:reglages' },
       h('h3', null, 'Tes réglages ne sont pas encore sur GitHub'),
-      h('p', null, unsentText(t)),
+      h('p', null, unsentText(t)), unsentFiles(t),
       h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: sendSettings }, working('Envoyer sur GitHub', 'reglages'))));
-  }
-  function cardSide() {
-    return h('article', { class: 'card todo', 'data-key': 'todo:branche-reglages' },
-      h('h3', null, 'Tes réglages attendent d\'être fusionnés sur GitHub'),
-      h('p', null, sideText(side)),
-      h('div', { class: 'actions' },
-        side.link ? external(side.link, 'Ouvrir la demande de fusion sur GitHub', 'button-link primary') : null,
-        h('button', { onclick: () => { side = null; render(); } }, 'C\'est fait')));
   }
 
   function cardSend(t) {
@@ -319,7 +314,7 @@
     $('view').replaceChildren(...[
       modeNotice(render),
       h('section', { class: `hero tone-${hd.tone}` }, h('h1', null, hd.text), hd.sub ? h('p', null, hd.sub) : null),
-      view.todo.length || tell || side ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), side ? cardSide() : null, tell ? cardTell() : null, view.todo.map((t) => TODO[t.kind]?.(t))) : null,
+      view.todo.length || tell ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), tell ? cardTell() : null, view.todo.map((t) => TODO[t.kind]?.(t))) : null,
       view.work.length ? h('section', { class: 'block', 'aria-labelledby': 'h-cours' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-cours' }, 'En cours')), view.work.map(cardWork)) : null,
       sectionHealth(), sectionNext(), sectionDone(), sectionHelp(), sectionSettings(),
     ].flat().filter(Boolean));

@@ -342,11 +342,14 @@ test('simpleNudge : après un accord, le fil reprend avec la commande du mode si
 
 test('unsentView : ce qui a été réglé ou validé ici et n\'est pas encore sur GitHub, dit en clair', () => {
   assert.equal(unsentView(null), null);
-  assert.equal(unsentView({ files: [], commits: 0 }), null);
-  assert.deepEqual(unsentView({ files: ['project.config.json', 'CLAUDE.md', '.claude/settings.json', 'checks/integrity.lock'], commits: 0, base: 'main' }),
-    { what: ['les réglages du projet', 'les consignes données à Claude', 'un réglage de Claude Code', 'ta validation des fichiers de règles'], files: 4, saved: false, base: 'main' });
+  assert.equal(unsentView({ files: [], commits: 0, side: null }), null);
+  const names = ['project.config.json', 'CLAUDE.md', '.claude/settings.json', 'checks/integrity.lock'];
+  assert.deepEqual(unsentView({ files: names, commits: 0, side: null, base: 'main' }),
+    { toSend: true, what: ['les réglages du projet', 'les consignes données à Claude', 'un réglage de Claude Code', 'ta validation des fichiers de règles'], names, saved: false, side: null, base: 'main' });
   assert.deepEqual(unsentView({ files: ['.claude/hooks/a.mjs', '.claude/hooks/b.mjs'], commits: 0 }).what, ['un garde-fou'], 'pas de doublon');
-  assert.deepEqual(unsentView({ files: [], commits: 1, base: 'main' }), { what: [], files: 0, saved: true, base: 'main' });
+  assert.deepEqual(unsentView({ files: [], commits: 1, base: 'main' }), { toSend: true, what: [], names: [], saved: true, side: null, base: 'main' });
+  const side = { branch: 'reglages/20261130-160052', base: 'main', link: null };
+  assert.deepEqual(unsentView({ files: [], commits: 0, side, base: 'main' }), { toSend: false, what: [], names: [], saved: false, side, base: 'main' }, 'déjà parti sur une branche : il reste à la fusionner');
 });
 
 test('simpleView : des réglages pas encore envoyés deviennent une action, après les fichiers de règles à valider', () => {
@@ -354,6 +357,9 @@ test('simpleView : des réglages pas encore envoyés deviennent une action, apr�
   const v = simpleView({ ...base, settings, integrity: [{ file: 'CLAUDE.md', change: 'modifié', hash: 'abc' }] });
   assert.deepEqual(v.todo.map((t) => t.kind), ['regles', 'reglages']);
   assert.deepEqual(v.todo[1].what, ['les réglages du projet', 'ta validation des fichiers de règles']);
+  assert.deepEqual(v.todo[1].names, settings.files);
   assert.equal(v.headline.tone, 'toi');
-  assert.deepEqual(simpleView({ ...base, settings: { files: [], commits: 0 } }).todo, []);
+  assert.deepEqual(simpleView({ ...base, settings: { files: [], commits: 0, side: null } }).todo, []);
+  const merged = simpleView({ ...base, settings: { files: [], commits: 0, side: { branch: 'reglages/x', base: 'main', link: null }, base: 'main' } });
+  assert.deepEqual(merged.todo.map((t) => [t.kind, t.toSend, t.side.branch]), [['reglages', false, 'reglages/x']]);
 });
