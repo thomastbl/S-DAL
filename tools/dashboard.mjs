@@ -25,7 +25,7 @@ import { diagramData } from './ctx.mjs';
 import { assertHuman } from './human-only.mjs';
 import { branchesView, fetchRemote, openBranch, sendApprovals, updateFolder, recheckGithub, nudgeThread, mergePullRequest, verifyBranch } from './branches.mjs';
 import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
-import { modeOf, mergeGuard, simpleView } from './dashboard-simple.mjs';
+import { modeOf, mergeGuard, simpleNudge, simpleView } from './dashboard-simple.mjs';
 import { changeConfig, setMode } from './dashboard-config.mjs';
 
 assertHuman('le tableau de bord');
@@ -292,7 +292,7 @@ const server = createServer(async (req, res) => {
     else if (url.pathname === '/api/send') { result = sendApprovals(); if (result.ok) say(`approbations envoyées sur ${result.branch}`); }
     else if (url.pathname === '/api/update') { result = updateFolder(); if (result.ok) say(`dossier mis à jour (${result.branch}, ${result.updated} enregistrement(s))`); }
     else if (url.pathname === '/api/github') result = recheckGithub();
-    else if (url.pathname === '/api/nudge') { result = nudgeThread(String(data.branch)); if (result.ok) say(result.via === 'fil' ? 'fil relancé par un message direct' : `fil relancé par un commentaire sur la PR #${result.pr}`); }
+    else if (url.pathname === '/api/nudge') { result = nudgeThread(String(data.branch), modeOf(loadConfig({ fresh: true })) === 'simple' ? { compose: simpleNudge } : {}); if (result.ok) say(result.via === 'fil' ? 'fil relancé par un message direct' : `fil relancé par un commentaire sur la PR #${result.pr}`); }
     else if (url.pathname === '/api/verify') { result = verifyBranch(String(data.branch)); if (result.verdict) say(`contrôles passés ici sur une branche de fil : ${result.ok ? 'réussis' : 'en échec'}`); }
     else if (url.pathname === '/api/merge') { result = mergeBranch(String(data.branch)); if (result.ok) say(`PR #${result.pr} fusionnée`); }
     else if (url.pathname === '/api/mode') { result = setMode(data.mode); if (result.ok && !result.unchanged) say(`mode de travail : ${result.mode}`); }

@@ -174,6 +174,15 @@ export function mergeGuard(branches, branch, minScore = 70) {
   return { ok: true };
 }
 
+/**
+ * Ce que l'humain dit au fil d'une branche après avoir donné son accord en mode simple : c'est la commande du mode
+ * simple qui reprend, pas /implement. `null` : pas de texte propre au mode simple, le message habituel convient.
+ */
+export function simpleNudge(branch, { approved = [] } = {}) {
+  if (!approved.length) return null;
+  return `Tu as mon accord sur ${approved.join(', ')} : il est sur la branche ${branch}. Récupère la branche (git pull), puis reprends avec /s-dal:auto.`;
+}
+
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
 // Les raisons notées par le moteur du mode simple s'adressent à Claude : on les redit à l'humain. Une question ouverte

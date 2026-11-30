@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modeOf, plainSpec, plainReason, stageOf, healthView, simpleView, fileKind, mergeGuard } from './dashboard-simple.mjs';
+import { modeOf, plainSpec, plainReason, stageOf, healthView, simpleView, simpleNudge, fileKind, mergeGuard } from './dashboard-simple.mjs';
 
 const SPEC = `---
 id: SPEC-0003
@@ -329,4 +329,13 @@ test('simpleView : un accord resté sur cet ordinateur, dossier ouvert sur la br
   assert.deepEqual(simpleView({ ...base, branches: sansFil }).todo.filter((t) => t.kind === 'envoi'), [], 'une branche de travail locale n\'est pas un accord en attente');
   const surMain = on({ current: 'main', onBase: true }); surMain.branches[0].current = false;
   assert.deepEqual(simpleView({ ...base, branches: surMain }).todo.filter((t) => t.kind === 'envoi'), []);
+});
+
+test('simpleNudge : après un accord, le fil reprend avec la commande du mode simple ; sinon le message habituel', () => {
+  const text = simpleNudge('claude/fil-1', { approved: ['SPEC-0003'], running: [], review: [] });
+  assert.match(text, /^Tu as mon accord sur SPEC-0003 : il est sur la branche claude\/fil-1\./);
+  assert.match(text, /reprends avec \/s-dal:auto\.$/);
+  assert.doesNotMatch(text, /implement/);
+  assert.equal(simpleNudge('claude/fil-1', { approved: [], running: ['SPEC-0003'], review: [] }), null);
+  assert.equal(simpleNudge('claude/fil-1'), null);
 });
