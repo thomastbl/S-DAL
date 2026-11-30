@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { modeOf, plainSpec, stageOf, healthView, simpleView, fileKind, mergeGuard } from './dashboard-simple.mjs';
+import { modeOf, plainSpec, plainReason, stageOf, healthView, simpleView, fileKind, mergeGuard } from './dashboard-simple.mjs';
 
 const SPEC = `---
 id: SPEC-0003
@@ -268,4 +268,65 @@ test('mergeGuard : on ne fusionne en mode simple qu\'une branche connue dont la 
   assert.match(mergeGuard(view([spec({ statut: 'en revue', review: passed })]), 'claude/absente', 70).error, /n'est pas dans la liste/);
   assert.equal(mergeGuard({ git: false }, 'claude/fil-1', 70).ok, false);
   assert.equal(mergeGuard(null, 'claude/fil-1', 70).ok, false);
+});
+
+test('plainReason : les raisons du moteur sont redites pour l\'humain, une question ouverte n\'est pas répétée', () => {
+  assert.equal(plainReason('Q1 — Faut-il garder les factures ?'), null);
+  assert.match(plainReason('Changement risqué. Grille de risque : 1 2 5 2 1 1 1 1 2 1 → note globale 1.7/5'), /^Claude juge ce changement risqué/);
+  assert.match(plainReason('Sujet sensible (« paiement », « mot de passe ») : redis à l\'humain, en une phrase, ce que tu vas faire.'), /sujet sensible \(« paiement », « mot de passe »\) : Claude veut ta confirmation/);
+  assert.match(plainReason('Chantier trop gros : 14 tâches (8 au plus par spec). Propose à l\'humain de le découper.'), /gros chantier \(14 tâches\)/);
+  assert.equal(plainReason('Une raison que la page ne connaît pas.'), 'Une raison que la page ne connaît pas.');
+  assert.equal(plainReason(''), null);
+});
+
+test('simpleView : l\'humain peut donner son accord à un brouillon complet et sans question, sur le texte affiché', () => {
+  const hashOf = (text) => `empreinte:${text.length}`;
+  const waiting = [{ spec: 'SPEC-0003', since: '2026-11-30T10:00:00Z', raisons: ['Changement risqué. Grille de risque : …'], cles: ['risque'] }];
+  const held = simpleView({ ...base, specs: [spec({ text: sansQuestion })], waiting, hashOf });
+  const accord = { id: 'SPEC-0003', titre: 'Export en PDF', hash: hashOf(sansQuestion), local: true, branch: null, thread: null };
+  assert.deepEqual(held.todo[0].accord, accord);
+  assert.deepEqual(held.work[0].accord, accord);
+  assert.match(held.todo[0].objectif, /télécharger sa facture/);
+  assert.deepEqual(held.todo[0].raisons, ['Claude juge ce changement risqué : il veut ton accord avant de commencer.']);
+
+  const libre = simpleView({ ...base, specs: [spec({ text: sansQuestion })], hashOf });
+  assert.equal(libre.work[0].stage.key, 'compris');
+  assert.deepEqual(libre.work[0].accord, accord, 'sans attente notée, l\'accord reste possible (garde-fous inactifs)');
+
+  const question = simpleView({ ...base, specs: [spec()], hashOf });
+  assert.equal(question.todo[0].accord, null, 'on répond d\'abord aux questions');
+  assert.equal(question.work[0].accord, null);
+
+  for (const statut of ['approuvée', 'en cours', 'en revue', 'terminée', 'abandonnée']) {
+    const v = simpleView({ ...base, specs: [spec({ text: sansQuestion, statut })], hashOf });
+    assert.deepEqual([...v.work, ...v.todo].filter((x) => x.accord), [], statut);
+  }
+  assert.equal(simpleView({ ...base, specs: [spec({ text: sansQuestion })] }).work[0].accord, null, 'sans empreinte, pas d\'accord possible');
+  assert.equal(simpleView({ ...base, specs: [{ id: 'SPEC-0009', titre: '', statut: 'brouillon', text: '## 1. Objectif\n' }], hashOf }).work[0].accord, null, 'rien à approuver tant que Claude n\'a rien écrit');
+});
+
+test('simpleView : l\'accord sur une spec qui vit sur la branche d\'un fil dit quelle branche ouvrir et où revenir', () => {
+  const hashOf = () => 'abc';
+  const branches = { git: true, remote: 'origin', base: 'main', current: 'main', onBase: true, behind: 0, branches: [
+    { name: 'claude/fil-1', current: false, thread: 'https://claude.ai/code/session_1', pr: null, specs: [spec({ text: sansQuestion })] },
+  ] };
+  const v = simpleView({ ...base, branches, hashOf });
+  assert.deepEqual(v.work[0].accord, { id: 'SPEC-0003', titre: 'Export en PDF', hash: 'abc', local: false, branch: 'claude/fil-1', thread: 'https://claude.ai/code/session_1' });
+  assert.equal(v.home, 'main');
+  assert.equal(simpleView(base).home, null);
+});
+
+test('simpleView : un accord resté sur cet ordinateur, dossier ouvert sur la branche d\'un fil, est proposé à l\'envoi', () => {
+  const on = (over) => ({ git: true, remote: 'origin', base: 'main', current: 'claude/fil-1', onBase: false, behind: 0, toSend: { files: [' M docs/specs/SPEC-0003.md'], commits: 0 },
+    branches: [{ name: 'claude/fil-1', current: true, thread: 'https://claude.ai/code/session_1', pr: null, specs: [spec({ text: sansQuestion, statut: 'approuvée' })] }], ...over });
+  const v = simpleView({ ...base, branches: on(), specs: [spec({ text: sansQuestion, statut: 'approuvée' })] });
+  assert.deepEqual(v.todo.filter((t) => t.kind === 'envoi'), [{ kind: 'envoi', branch: 'claude/fil-1', base: 'main', thread: 'https://claude.ai/code/session_1' }]);
+  const commis = simpleView({ ...base, branches: on({ toSend: { files: [], commits: 1 } }) });
+  assert.equal(commis.todo.filter((t) => t.kind === 'envoi').length, 1, 'enregistré mais pas encore poussé');
+  const rien = simpleView({ ...base, branches: on({ toSend: { files: [], commits: 0 } }) });
+  assert.deepEqual(rien.todo.filter((t) => t.kind === 'envoi'), []);
+  const sansFil = on(); sansFil.branches[0].thread = null;
+  assert.deepEqual(simpleView({ ...base, branches: sansFil }).todo.filter((t) => t.kind === 'envoi'), [], 'une branche de travail locale n\'est pas un accord en attente');
+  const surMain = on({ current: 'main', onBase: true }); surMain.branches[0].current = false;
+  assert.deepEqual(simpleView({ ...base, branches: surMain }).todo.filter((t) => t.kind === 'envoi'), []);
 });

@@ -176,6 +176,32 @@ export function mergeGuard(branches, branch, minScore = 70) {
 
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
+// Les raisons notées par le moteur du mode simple s'adressent à Claude : on les redit à l'humain. Une question ouverte
+// n'est pas reprise ici, elle est déjà affichée avec les questions de la spec.
+const REASONS = [
+  [/^Q\d+ — /, () => null],
+  [/^Changement risqué/, () => 'Claude juge ce changement risqué : il veut ton accord avant de commencer.'],
+  [/^Sujet sensible \(([^)]*)\)/, (m) => `Ta demande touche un sujet sensible (${m[1]}) : Claude veut ta confirmation avant de commencer.`],
+  [/^Chantier trop gros : (\d+) tâches/, (m) => `C'est un gros chantier (${m[1]} tâches) : Claude te propose de le découper, ou de tout faire d'un coup si tu préfères.`],
+];
+/** Pourquoi Claude attend l'humain, dit pour l'humain. `null` : rien à afficher. Une raison inconnue est gardée telle quelle. */
+export function plainReason(text) {
+  const raw = clean(text);
+  for (const [re, say] of REASONS) { const m = raw.match(re); if (m) return say(m); }
+  return raw || null;
+}
+
+/**
+ * L'humain peut-il donner lui-même son accord à cette demande, depuis cette page ? Il faut un brouillon que Claude a
+ * fini d'écrire (un objectif ou des critères), sans question ouverte, et l'empreinte du contrat affiché : l'accord
+ * porte sur ce texte-là. `local` : la spec est dans le dossier de cet ordinateur ; sinon elle vit sur `branch`.
+ */
+function agreement(s, hash) {
+  const written = Boolean(s.plain.objectif || s.plain.criteres.length);
+  if (s.statut !== 'brouillon' || !hash || !written || s.plain.questions.some((q) => !q.done) || (!s.local && !s.branch)) return null;
+  return { id: s.id, titre: s.titre || s.id, hash, local: s.local, branch: s.branch, thread: s.thread ?? null };
+}
+
 function headline({ todo, work, health }) {
   const busy = work.filter((w) => w.stage.who === 'claude');
   const sub = busy.length ? `Claude travaille sur « ${busy[0].titre} »${busy.length > 1 ? ` et ${plural(busy.length - 1, 'autre demande', 'autres demandes')}` : ''} : ${busy[0].stage.label.replace(/^Claude /, 'il ').replace(/^Un autre modèle relit le travail$/, 'relecture en cours')}.` : '';
@@ -185,11 +211,12 @@ function headline({ todo, work, health }) {
 }
 
 /** Tout ce que la page du mode simple affiche. */
-export function simpleView({ specs = [], branches = null, integrity = [], checks = null, checksRunning = false, guards = [], roadmap = [], minScore = 70, archived = 0, waiting = [] }) {
+export function simpleView({ specs = [], branches = null, integrity = [], checks = null, checksRunning = false, guards = [], roadmap = [], minScore = 70, archived = 0, waiting = [], hashOf = () => null }) {
   // Demandes que Claude n'a pas engagées seul (.claude/state/attente-humain.json), tant que l'humain n'a pas répondu.
   const reasons = new Map(waiting.filter((w) => w?.spec && !w.answeredAt).map((w) => [w.spec, (w.raisons ?? []).map(String)]));
-  const all = requests({ specs, branches, minScore, held: new Set(reasons.keys()) }).map((s) => ({ ...s, plain: plainSpec(s.text ?? '') }));
-  const card = (s) => ({ id: s.id, titre: s.titre || s.id, statut: s.statut, stage: s.stage, plain: s.plain, review: s.review ?? null, local: s.local, branch: s.branch, thread: s.thread, pr: s.pr ? { number: s.pr.number, url: s.pr.url } : null });
+  const all = requests({ specs, branches, minScore, held: new Set(reasons.keys()) }).map((s) => ({ ...s, plain: plainSpec(s.text ?? '') }))
+    .map((s) => ({ ...s, accord: agreement(s, hashOf(s.text ?? '')) }));
+  const card = (s) => ({ id: s.id, titre: s.titre || s.id, statut: s.statut, stage: s.stage, plain: s.plain, review: s.review ?? null, local: s.local, branch: s.branch, thread: s.thread, pr: s.pr ? { number: s.pr.number, url: s.pr.url } : null, accord: s.accord });
   const work = all.filter((s) => s.stage.index >= 0 && s.stage.key !== 'livre').sort((a, b) => b.stage.index - a.stage.index || num(a.id) - num(b.id)).map(card);
   const done = all.filter((s) => s.stage.key === 'livre').sort((a, b) => num(b.id) - num(a.id)).map((s) => ({ id: s.id, titre: s.titre || s.id, objectif: s.plain.objectif }));
   const health = { ...healthView(checks), running: Boolean(checksRunning), guards: guards.length };
@@ -197,7 +224,8 @@ export function simpleView({ specs = [], branches = null, integrity = [], checks
   const todo = [];
   if (integrity.length) todo.push({ kind: 'regles', files: integrity.map((f) => ({ ...f, kind: fileKind(f.file) })) });
   for (const s of all.filter((x) => x.stage.key === 'question')) {
-    todo.push({ kind: 'question', spec: s.id, titre: s.titre || s.id, questions: s.plain.questions.filter((q) => !q.done), raisons: reasons.get(s.id) ?? [], demande: s.plain.demande, thread: s.thread });
+    todo.push({ kind: 'question', spec: s.id, titre: s.titre || s.id, questions: s.plain.questions.filter((q) => !q.done), raisons: (reasons.get(s.id) ?? []).map(plainReason).filter(Boolean),
+      demande: s.plain.demande, objectif: s.plain.objectif, thread: s.thread, accord: s.accord });
   }
   // Une PR à fusionner par branche : plusieurs specs d'une même branche partent ensemble.
   const ready = all.filter((s) => s.stage.key === 'fusion');
@@ -219,6 +247,11 @@ export function simpleView({ specs = [], branches = null, integrity = [], checks
     todo.push({ kind: 'controles', items: red.map((i) => ({ label: i.label, summary: i.summary })),
       message: `Les contrôles sont rouges : ${red.map((i) => `${i.label} (${i.summary})`).join(' ; ')}. Corrige-les, puis relance les contrôles.` });
   }
+  // Un accord donné depuis cette page sur la branche d'un fil part aussitôt. S'il est resté ici (envoi refusé, page
+  // fermée trop tôt), le dossier est encore ouvert sur cette branche avec quelque chose à envoyer : on le propose.
+  const here = (branches?.branches ?? []).find((br) => br.current);
+  const unsent = (branches?.toSend?.files ?? []).length + (branches?.toSend?.commits ?? 0);
+  if (branches?.remote && !branches.onBase && here?.thread && unsent) todo.push({ kind: 'envoi', branch: here.name, base: branches.base ?? null, thread: here.thread });
   // Le retard du dossier ne se rattrape que depuis la branche principale : ailleurs, ce n'est pas une action possible.
   if (branches?.behind && branches.onBase) todo.push({ kind: 'retard', behind: branches.behind, base: branches.base });
 
@@ -226,5 +259,7 @@ export function simpleView({ specs = [], branches = null, integrity = [], checks
     headline: headline({ todo, work, health }), todo, work, done: done.slice(0, 12), doneTotal: done.length, archived,
     health, next: roadmap.filter((f) => !f.spec).map((f) => ({ id: f.id, titre: f.titre, texte: f.texte ?? '' })),
     track: TRACK.map(([key, label]) => ({ key, label })),
+    // La branche ouverte dans le dossier de cet ordinateur : on y revient après un accord donné sur la branche d'un fil.
+    home: branches?.current ?? null,
   };
 }

@@ -182,7 +182,7 @@ nouveau mode en compte à sa prochaine conversation.
 | Partie | Ce que tu y lis |
 |---|---|
 | La phrase du haut | à qui c'est le tour : toi, Claude, ou personne |
-| À toi | ce qui attend ton action : une question de Claude avant de coder, une demande prête à **fusionner** (avec ce qu'il te reste à essayer toi-même), des fichiers de règles à relire et **valider**, un contrôle rouge à faire corriger, ton dossier en retard sur GitHub |
+| À toi | ce qui attend ton action : une question de Claude avant de coder, ton **accord** quand il ne veut pas démarrer seul (demande risquée, sujet sensible, gros chantier), une demande prête à **fusionner** (avec ce qu'il te reste à essayer toi-même), des fichiers de règles à relire et **valider**, un contrôle rouge à faire corriger, ton dossier en retard sur GitHub |
 | En cours | chaque demande, étape par étape (compris, tests et code, relecture, à fusionner, livré), et **ce que Claude a compris** : ta demande mot pour mot, l'objectif, ce qui sera fait ou non, les critères |
 | Contrôles | vert, ambre ou rouge, regroupés par ce qu'ils protègent ; le détail de chaque contrôle se déplie |
 | Livré | les demandes terminées |

@@ -8,6 +8,7 @@
   let diff = null; const seen = new Set();          // fichiers de règles : celui qui est ouvert, ceux qui ont été regardés
   const unfolded = new Map();                       // sections dépliées ou repliées à la main, par identifiant
   let fullSpec = null; let settingsOpen = false; let fetched = false;
+  let tell = null;                                  // accord envoyé, mais le fil n'a pas pu être prévenu d'ici : message à lui transmettre
 
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
   const lamp = (state) => h('i', { class: `lamp s-${state}`, 'aria-hidden': 'true' });
@@ -36,6 +37,36 @@
   const openDiff = (file) => act(async () => { diff = await api(`/api/diff?file=${encodeURIComponent(file)}`); seen.add(`${file}:${diff.hash}`); render(); });
   const validate = (files) => run('relock', async () => { const r = await api('/api/relock', { seen: files }); diff = null; return r; }, 'Règles validées');
   const tick = (c, done) => run(`tick:${c.spec}:${c.ca}`, () => api('/api/criterion', { id: c.spec, ca: c.ca, done }));
+  /* L'accord de l'humain sur ce que Claude a compris. Il porte sur le texte affiché : si la spec a changé entre-temps,
+     le serveur refuse. Pour une spec qui vit sur la branche d'un fil, un seul geste : le dossier s'ouvre sur cette
+     branche, l'accord est enregistré et envoyé, le dossier revient où il était, et le fil est prévenu. */
+  const goHome = (home) => (home ? api('/api/checkout', { branch: home }).catch((e) => toast(`Le dossier de cet ordinateur est resté sur la branche du fil : ${e.message}`, true)) : null);
+  async function deliver(a, home) {
+    await api('/api/send', {});
+    if (home && home !== a.branch) await goHome(home);
+    try {
+      const r = await api('/api/nudge', { branch: a.branch });
+      tell = null;
+      toast(r.via === 'fil' ? 'Accord envoyé. Claude est prévenu : il commence.' : `Accord envoyé. Claude est prévenu sur la PR #${r.pr} : il commence.`);
+    } catch (e) {
+      tell = { titre: a.titre ?? null, why: e.message, text: e.data?.copy ?? null, thread: e.data?.thread ?? a.thread ?? null };
+    }
+  }
+  async function during(key, fn) {
+    if (busy) return;
+    busy = key; render();
+    try { await fn(); } catch (e) { toast(e.message, true); }
+    busy = null;
+    await refresh(true);
+  }
+  const agree = (a) => during(`accord:${a.id}`, async () => {
+    if (a.local) { await api('/api/approve', { id: a.id, hash: a.hash }); toast('Accord enregistré. Dis-le à Claude dans ta conversation : il commence.'); return; }
+    const home = view.home;
+    await api('/api/checkout', { branch: a.branch });
+    try { await api('/api/approve', { id: a.id, hash: a.hash }); } catch (e) { await goHome(home); throw e; }
+    await deliver(a, home);
+  });
+  const sendAgreement = (t) => during('envoi', () => deliver({ branch: t.branch, thread: t.thread }, t.base));
   const readSpec = (id) => act(async () => { fullSpec = fullSpec?.id === id ? null : await api(`/api/spec?id=${encodeURIComponent(id)}`); render(); });
 
   /* ------------------------------------------------------------ « À toi » */
@@ -54,17 +85,46 @@
         unread ? `Regarde encore ${plural(unread, 'fichier', 'fichiers')} avant de valider` : working(n > 1 ? `J'ai regardé ces ${n} fichiers, valider` : 'J\'ai regardé ce fichier, valider', 'relock'))));
   }
 
+  /** Le bouton d'accord, et ce qui se passe sur cet ordinateur quand la spec vit sur la branche d'un fil. */
+  const agreeButton = (a, cls) => h('button', { class: cls, disabled: Boolean(busy), 'aria-label': `Donner mon accord pour « ${a.titre} »`, onclick: () => agree(a) }, working('Donner mon accord', `accord:${a.id}`));
+  const agreeWhere = (a) => (a.local ? null : h('p', { class: 'muted' }, 'Ton accord est envoyé à Claude tout de suite. Le dossier de cet ordinateur passe un instant sur la branche de son fil, puis revient.'));
+
   function cardQuestion(t) {
     const draft = `Pour « ${t.titre} » (${t.spec}) :\n${t.questions.length ? t.questions.map((q) => `${q.id} — `).join('\n') : 'D\'accord, vas-y.'}`;
     return h('article', { class: 'card todo', 'data-key': `todo:question:${t.spec}` },
-      h('h3', null, `Claude a besoin de toi pour « ${t.titre} »`),
+      h('h3', null, t.accord ? `Claude attend ton accord pour « ${t.titre} »` : `Claude a besoin de toi pour « ${t.titre} »`),
       t.demande ? h('p', { class: 'asked' }, 'Ta demande : ', h('q', null, t.demande)) : null,
+      t.accord && t.objectif ? h('p', { class: 'asked' }, 'Ce qu\'il a compris : ', t.objectif) : null,
       t.raisons.length ? h('ul', { class: 'plain' }, t.raisons.map((r) => h('li', null, r))) : null,
       t.questions.length ? h('ol', { class: 'questions' }, t.questions.map((q) => h('li', null, h('span', { class: 'qid' }, q.id), h('span', null, q.text)))) : null,
-      h('p', { class: 'muted' }, 'Réponds-lui dans ta conversation avec lui, avec tes mots. Il n\'écrit pas une ligne de code avant.'),
+      t.accord
+        ? h('p', { class: 'muted' }, 'Le détail de ce qu\'il a compris est plus bas, dans « En cours ». Si c\'est bien ce que tu veux, donne ton accord : il n\'écrit pas une ligne de code avant. Sinon, dis-lui ce qui ne va pas dans ta conversation avec lui.')
+        : h('p', { class: 'muted' }, 'Réponds-lui dans ta conversation avec lui, avec tes mots. Il n\'écrit pas une ligne de code avant.'),
+      t.accord ? agreeWhere(t.accord) : null,
       h('div', { class: 'actions' },
-        t.thread ? external(t.thread, 'Ouvrir la conversation', 'button-link primary') : null,
+        t.accord ? agreeButton(t.accord, 'primary') : null,
+        t.thread ? external(t.thread, 'Ouvrir la conversation', t.accord ? 'button-link' : 'button-link primary') : null,
         h('button', { onclick: () => copy(draft, null, 'Début de réponse copié : colle-le dans ta conversation avec Claude') }, 'Copier un début de réponse')));
+  }
+
+  function cardSend(t) {
+    return h('article', { class: 'card todo', 'data-key': 'todo:envoi' },
+      h('h3', null, 'Ton accord n\'est pas encore parti'),
+      h('p', null, 'Tu as donné ton accord, mais il est resté sur cet ordinateur : Claude ne le voit pas. Envoie-le', t.base ? `, et le dossier reviendra sur ${t.base}.` : '.'),
+      h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: () => sendAgreement(t) }, working('Envoyer mon accord', 'envoi')),
+        t.thread ? external(t.thread, 'Ouvrir la conversation') : null));
+  }
+
+  /** Accord envoyé, mais le fil n'a pas pu être prévenu d'ici : le message à lui coller, jusqu'à ce que ce soit fait. */
+  function cardTell() {
+    const text = h('pre', { class: 'check-output' }, tell.text ?? 'J\'ai donné mon accord : il est sur ta branche. Récupère-le et continue.');
+    return h('article', { class: 'card todo', 'data-key': 'todo:prevenir' },
+      h('h3', null, tell.titre ? `Ton accord pour « ${tell.titre} » est envoyé : préviens Claude` : 'Ton accord est envoyé : préviens Claude'),
+      h('p', null, tell.why), text,
+      h('div', { class: 'actions' },
+        h('button', { class: 'primary', onclick: () => copy(text.textContent, text, 'Message copié : colle-le dans ta conversation avec Claude') }, 'Copier le message pour Claude'),
+        tell.thread ? external(tell.thread, 'Ouvrir la conversation') : null,
+        h('button', { onclick: () => { tell = null; render(); } }, 'C\'est fait')));
   }
 
   function cardMerge(t) {
@@ -108,7 +168,7 @@
       h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: update }, working('Mettre à jour ce dossier', 'update'))));
   }
 
-  const TODO = { regles: cardRules, question: cardQuestion, fusion: cardMerge, controles: cardChecks, retard: cardBehind };
+  const TODO = { regles: cardRules, question: cardQuestion, envoi: cardSend, fusion: cardMerge, controles: cardChecks, retard: cardBehind };
 
   /* ------------------------------------------------------------ « En cours » : ce que Claude a compris, où il en est */
   function track(w) {
@@ -133,6 +193,10 @@
         h('span', { class: 'muted' }, 'Ce n\'est pas ce que tu voulais ? Dis-le à Claude maintenant, c\'est le moment le moins coûteux.'),
         h('button', { onclick: () => copy(fix, null, 'Début de message copié : complète-le dans ta conversation avec Claude') }, 'Copier un début de message'),
         w.local ? h('button', { class: 'link', onclick: () => readSpec(w.id) }, fullSpec?.id === w.id ? 'Fermer la spec complète' : 'Lire la spec complète') : null),
+      // Claude démarre seul quand la demande est claire et sans risque. S'il renvoie vers l'accord de l'humain, c'est ici.
+      w.accord && w.stage.key !== 'question' ? h('div', { class: 'actions wrong' },
+        h('span', { class: 'muted' }, 'Claude démarre seul quand la demande est claire et sans risque. S\'il te demande de valider toi-même, c\'est ici.', w.accord.local ? '' : ' Le dossier de cet ordinateur passe un instant sur la branche de son fil, puis revient.'),
+        agreeButton(w.accord, null)) : null,
       fullSpec?.id === w.id ? h('div', { class: 'full-spec' }, markdown(fullSpec.text)) : null);
   }
 
@@ -235,7 +299,7 @@
     $('view').replaceChildren(...[
       modeNotice(render),
       h('section', { class: `hero tone-${hd.tone}` }, h('h1', null, hd.text), hd.sub ? h('p', null, hd.sub) : null),
-      view.todo.length ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), view.todo.map((t) => TODO[t.kind]?.(t))) : null,
+      view.todo.length || tell ? h('section', { class: 'block', 'aria-labelledby': 'h-toi' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-toi' }, 'À toi')), tell ? cardTell() : null, view.todo.map((t) => TODO[t.kind]?.(t))) : null,
       view.work.length ? h('section', { class: 'block', 'aria-labelledby': 'h-cours' }, h('div', { class: 'block-head' }, h('h2', { id: 'h-cours' }, 'En cours')), view.work.map(cardWork)) : null,
       sectionHealth(), sectionNext(), sectionDone(), sectionHelp(), sectionSettings(),
     ].flat().filter(Boolean));
@@ -243,7 +307,7 @@
   }
 
   const todoKeys = (v) => new Set((v?.todo ?? []).map((t) => `${t.kind}:${t.spec ?? t.branch ?? ''}`));
-  const ARRIVED = { regles: 'des règles du projet ont changé', question: 'Claude a une question', fusion: 'une demande est prête à fusionner', controles: 'un contrôle est rouge', retard: 'ton dossier a du retard' };
+  const ARRIVED = { regles: 'des règles du projet ont changé', question: 'Claude a une question', envoi: 'ton accord n\'est pas encore parti', fusion: 'une demande est prête à fusionner', controles: 'un contrôle est rouge', retard: 'ton dossier a du retard' };
   async function refresh(force = true) {
     try {
       const next = await api(`/api/simple${force ? '?frais=1' : ''}`);

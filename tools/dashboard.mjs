@@ -212,7 +212,7 @@ function simpleState(fresh) {
   return {
     project: cfg.project, workMode: modeOf(cfg),
     ...simpleView({ specs, branches: branchesFull(fresh), integrity: integrityDiff(cfg) ?? [], checks, checksRunning, guards: recentGuards(20),
-      roadmap: roadmap(), minScore: cfg.roles?.reviewer?.minScore ?? 70, archived: archivedCount(), waiting: waitingOnHuman() }),
+      roadmap: roadmap(), minScore: cfg.roles?.reviewer?.minScore ?? 70, archived: archivedCount(), waiting: waitingOnHuman(), hashOf: contractHash }),
   };
 }
 /** En mode simple, une spec relue reste « en revue » jusqu'à la fusion : on fusionne si le reviewer l'a acceptée. */
