@@ -110,6 +110,7 @@ export function healthView(checks) {
 }
 
 const KINDS = [
+  [/^checks\/integrity\.lock$/, 'ta validation des fichiers de règles'],
   [/^project\.config\.json$/, 'les réglages du projet'],
   [/^(CLAUDE|AGENTS)\.md$/, 'les consignes données à Claude'],
   [/^docs\/architecture\.md$/, 'les règles d\'architecture'],
@@ -124,6 +125,19 @@ const KINDS = [
 ];
 /** Ce qu'est un fichier de gouvernance, pour quelqu'un qui ne connaît pas l'arborescence. */
 export const fileKind = (file) => (KINDS.find(([re]) => re.test(file)) ?? [null, 'un fichier protégé'])[1];
+
+/**
+ * Ce que l'humain a réglé ou validé sur cet ordinateur et qui n'est pas encore sur GitHub, dit en clair. `null` : rien.
+ * `what` : la nature des fichiers, sans doublon ; `names` : leurs noms ; `saved` : déjà enregistré ici, il ne reste
+ * qu'à envoyer ; `side` : déjà parti sur une branche que l'humain doit fusionner (branche principale protégée).
+ */
+export function unsentView(settings) {
+  const names = settings?.files ?? [];
+  const side = settings?.side ?? null;
+  const toSend = names.length > 0 || Boolean(settings?.commits);
+  if (!toSend && !side) return null;
+  return { toSend, what: [...new Set(names.map(fileKind))], names, saved: toSend && !names.length, side, base: settings.base ?? null };
+}
 
 const num = (id) => Number(String(id).replace(/\D/g, ''));
 
@@ -220,7 +234,7 @@ function headline({ todo, work, health }) {
 }
 
 /** Tout ce que la page du mode simple affiche. */
-export function simpleView({ specs = [], branches = null, integrity = [], checks = null, checksRunning = false, guards = [], roadmap = [], minScore = 70, archived = 0, waiting = [], hashOf = () => null }) {
+export function simpleView({ specs = [], branches = null, integrity = [], checks = null, checksRunning = false, guards = [], roadmap = [], minScore = 70, archived = 0, waiting = [], hashOf = () => null, settings = null }) {
   // Demandes que Claude n'a pas engagées seul (.claude/state/attente-humain.json), tant que l'humain n'a pas répondu.
   const reasons = new Map(waiting.filter((w) => w?.spec && !w.answeredAt).map((w) => [w.spec, (w.raisons ?? []).map(String)]));
   const all = requests({ specs, branches, minScore, held: new Set(reasons.keys()) }).map((s) => ({ ...s, plain: plainSpec(s.text ?? '') }))
@@ -232,6 +246,9 @@ export function simpleView({ specs = [], branches = null, integrity = [], checks
 
   const todo = [];
   if (integrity.length) todo.push({ kind: 'regles', files: integrity.map((f) => ({ ...f, kind: fileKind(f.file) })) });
+  // Réglages et validations faits ici : les fils Claude en ligne ne les voient qu'une fois sur GitHub.
+  const ownSettings = unsentView(settings);
+  if (ownSettings) todo.push({ kind: 'reglages', ...ownSettings });
   for (const s of all.filter((x) => x.stage.key === 'question')) {
     todo.push({ kind: 'question', spec: s.id, titre: s.titre || s.id, questions: s.plain.questions.filter((q) => !q.done), raisons: (reasons.get(s.id) ?? []).map(plainReason).filter(Boolean),
       demande: s.plain.demande, objectif: s.plain.objectif, thread: s.thread, accord: s.accord });

@@ -148,9 +148,20 @@ window.DASH = (() => {
     if (!mode) return null;
     const warning = sessionStorage.getItem('mode-warning');
     return h('div', { class: 'note vert mode-notice', role: 'status' },
-      h('p', null, h('b', null, `Mode ${mode} activé. `), 'Claude le prendra en compte à sa prochaine conversation : ferme et rouvre Claude Code, ou démarre un nouveau fil. Ce réglage est enregistré dans le projet, comme n\'importe quel changement.', warning ? ` ${warning}` : ''),
+      h('p', null, h('b', null, `Mode ${mode} activé. `), 'Claude le prendra en compte à sa prochaine conversation : ferme et rouvre Claude Code, ou démarre un nouveau fil. Les conversations Claude en ligne ne le voient qu\'une fois envoyé sur GitHub : si cette page affiche « Envoyer sur GitHub », clique dessus.', warning ? ` ${warning}` : ''),
       h('button', { onclick: () => { sessionStorage.removeItem('mode-change'); sessionStorage.removeItem('mode-warning'); rerender(); } }, 'Compris'));
   }
+  /* ------------------------------------------------------------ réglages et validations pas encore sur GitHub */
+  /** Ce qui a été réglé ou validé sur cet ordinateur et n'est pas encore sur GitHub, en une phrase. */
+  const unsentText = (u) => `${u.saved ? 'Ce que tu as réglé ou validé ici est enregistré sur cet ordinateur, mais pas encore envoyé.' : `Ce que tu as changé ou validé ici n'existe que sur cet ordinateur : ${u.what.join(', ')}.`} Les conversations Claude en ligne lisent le projet sur GitHub : tant que ce n'est pas envoyé, elles ne le voient pas.`;
+  /** L'envoi direct a été refusé (branche principale protégée) : les réglages attendent sur une branche à fusionner. */
+  const sideText = (side) => `GitHub n'accepte pas d'envoi direct sur ${side.base} : tes réglages sont partis sur la branche ${side.branch}. Ouvre la demande de fusion sur GitHub et fusionne-la : ils ne comptent qu'après.`;
+  const sentText = (r) => (r.via === 'branche' ? `GitHub n'accepte pas d'envoi direct sur ${r.base} : tes réglages sont partis sur une branche, à fusionner.`
+    : r.sent ? 'Envoyé sur GitHub. Les conversations Claude en ligne le verront à leur prochain démarrage.' : 'Tout était déjà sur GitHub.');
+  /** Les fichiers qui partiront, par leur nom : rien n'est envoyé sans pouvoir être vu. */
+  const unsentFiles = (u) => (u.names.length ? h('details', { class: 'unsent-files' }, h('summary', null, u.names.length > 1 ? `Voir les ${u.names.length} fichiers` : 'Voir le fichier'),
+    h('ul', null, u.names.map((name) => h('li', null, h('code', null, name))))) : null);
+
   /** La page ouverte ne correspond plus au mode du projet (changé ailleurs) : on la recharge. */
   function followMode(pageMode, projectMode) { if (projectMode && projectMode !== pageMode) location.reload(); }
 
@@ -161,5 +172,5 @@ window.DASH = (() => {
     setInterval(() => { if (token && document.visibilityState === 'visible') refresh(false); }, every);
   }
 
-  return { $, h, day, toast, api, act, copy, inline, markdown, modeChoice, modeNotice, followMode, start };
+  return { $, h, day, toast, api, act, copy, inline, markdown, modeChoice, modeNotice, followMode, unsentText, unsentFiles, sideText, sentText, start };
 })();

@@ -230,12 +230,19 @@ peuvent tourner en même temps : chacun prend le premier port libre.
 d'intégrité suit ; un fichier de gouvernance déjà modifié et pas encore relu reste, lui, à valider. Claude prend le
 nouveau mode en compte à sa prochaine conversation.
 
+**Envoyer sur GitHub.** Un changement de mode, un réglage ou une validation des fichiers de règles faits dans le
+tableau de bord n'existent d'abord que sur ton ordinateur ; les conversations Claude en ligne lisent le projet sur
+GitHub. Tant que ce n'est pas envoyé, les deux pages l'affichent avec un bouton **Envoyer sur GitHub** (depuis la
+branche principale). Seuls partent les fichiers de gouvernance que tu as validés ; les contrôles du projet passent
+avant l'envoi, comme pour tout envoi. Si la branche principale n'accepte que des PR, tes réglages partent sur une
+branche `reglages/…` et la page te donne le lien pour la fusionner.
+
 **Page du mode simple.** Une seule colonne, sans commande à retenir :
 
 | Partie | Ce que tu y lis |
 |---|---|
 | La phrase du haut | à qui c'est le tour : toi, Claude, ou personne |
-| À toi | ce qui attend ton action : une question de Claude avant de coder, ton **accord** quand il ne veut pas démarrer seul (demande risquée, sujet sensible, gros chantier), une demande prête à **fusionner** (avec ce qu'il te reste à essayer toi-même), des fichiers de règles à relire et **valider**, un contrôle rouge à faire corriger, ton dossier en retard sur GitHub |
+| À toi | ce qui attend ton action : des réglages ou validations à **envoyer sur GitHub**, une question de Claude avant de coder, ton **accord** quand il ne veut pas démarrer seul (demande risquée, sujet sensible, gros chantier), une demande prête à **fusionner** (avec ce qu'il te reste à essayer toi-même), des fichiers de règles à relire et **valider**, un contrôle rouge à faire corriger, ton dossier en retard sur GitHub |
 | En cours | chaque demande, étape par étape (compris, tests et code, relecture, à fusionner, livré), et **ce que Claude a compris** : ta demande mot pour mot, l'objectif, ce qui sera fait ou non, les critères |
 | Contrôles | vert, ambre ou rouge, regroupés par ce qu'ils protègent ; le détail de chaque contrôle se déplie |
 | Livré | les demandes terminées |

@@ -23,9 +23,9 @@ import { approve, approvalOf, contractHash, loadApprovals, setStatus } from '../
 import { reportData, recentGuards } from './trace.mjs';
 import { diagramData } from './ctx.mjs';
 import { assertHuman } from './human-only.mjs';
-import { branchesView, fetchRemote, openBranch, sendApprovals, updateFolder, recheckGithub, nudgeThread, mergePullRequest, verifyBranch } from './branches.mjs';
+import { branchesView, fetchRemote, openBranch, sendApprovals, sendSettings, settingsToSend, updateFolder, recheckGithub, nudgeThread, mergePullRequest, verifyBranch } from './branches.mjs';
 import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
-import { modeOf, mergeGuard, simpleNudge, simpleView } from './dashboard-simple.mjs';
+import { modeOf, mergeGuard, simpleNudge, simpleView, unsentView } from './dashboard-simple.mjs';
 import { changeConfig, setMode } from './dashboard-config.mjs';
 
 assertHuman('le tableau de bord');
@@ -94,14 +94,15 @@ function stateView() {
   let checks = null;
   try { checks = JSON.parse(readFileSync(join(STATE_DIR, 'last-checks.json'), 'utf8')); } catch { /* jamais lancés */ }
   const proposals = exists('docs/proposals') ? readdirSync(join(ROOT, 'docs/proposals')).filter((f) => f.endsWith('.md') && f !== 'README.md').sort().reverse() : [];
+  const pending = integrityDiff(cfg);
   return {
-    project: cfg.project, workMode: modeOf(cfg), mode: cfg.gate?.mode, approvalLevel: cfg.approval?.level, minScore: cfg.roles?.reviewer?.minScore ?? 70, diffLines: cfg.limits?.diffLines ?? 400,
+    project: cfg.project, workMode: modeOf(cfg), unsent: unsentView(unsentSettings(cfg, pending)), mode: cfg.gate?.mode, approvalLevel: cfg.approval?.level, minScore: cfg.roles?.reviewer?.minScore ?? 70, diffLines: cfg.limits?.diffLines ?? 400,
     vision: exists('docs/domain/vision.md'),
     roadmap: roadmap().map((f) => { const s = f.spec ? findSpec(f.spec) : null; return { ...f, statut: s?.statut ?? null, archived: Boolean(s?.archived) }; }),
     domainDocs: exists('docs/domain') ? readdirSync(join(ROOT, 'docs/domain')).filter((f) => f.endsWith('.md') && f !== 'README.md').length : 0,
     stacks: cfg.stacks.map((s) => ({ name: s.name ?? s.preset, path: s.path, languages: s.languages ?? [] })),
     specs: listSpecs().map((s) => specView(s, approvals)), archived: archivedCount(),
-    checks, checksRunning, integrity: integrityDiff(cfg) ?? [], proposals, guards: recentGuards(20),
+    checks, checksRunning, integrity: pending ?? [], proposals, guards: recentGuards(20),
   };
 }
 
@@ -190,11 +191,18 @@ function relockSeen(seen) {
   return { ok: true, files: relock(cfg) };
 }
 
+// Ce qui reste à envoyer sur le dépôt distant interroge git : on le garde quelques secondes, sauf après une action.
+let unsentCache = { at: 0, value: null };
+function unsentSettings(cfg, pending) {
+  if (Date.now() - unsentCache.at > 10_000) unsentCache = { at: Date.now(), value: settingsToSend(cfg, pending) };
+  return unsentCache.value;
+}
+
 /* ---------------------------------------------------------------- mode simple */
 
 // L'état des branches interroge GitHub : on le garde une minute, sauf demande explicite (bouton Actualiser, action).
 let branchCache = { at: 0, view: null };
-const BRANCH_ACTIONS = new Set(['/api/fetch', '/api/checkout', '/api/send', '/api/update', '/api/merge', '/api/verify', '/api/github', '/api/nudge', '/api/approve', '/api/status']);
+const BRANCH_ACTIONS = new Set(['/api/fetch', '/api/checkout', '/api/send', '/api/send-settings', '/api/update', '/api/merge', '/api/verify', '/api/github', '/api/nudge', '/api/approve', '/api/status']);
 function branchesFull(fresh) {
   if (fresh || !branchCache.view || Date.now() - branchCache.at > 60_000) branchCache = { at: Date.now(), view: branchesView({ full: true }) };
   return branchCache.view;
@@ -209,9 +217,10 @@ function simpleState(fresh) {
   let checks = null;
   try { checks = JSON.parse(readFileSync(join(STATE_DIR, 'last-checks.json'), 'utf8')); } catch { /* jamais lancés */ }
   const specs = listSpecs().map((s) => ({ ...specView(s, approvals), text: read(s.path) }));
+  const pending = integrityDiff(cfg);
   return {
     project: cfg.project, workMode: modeOf(cfg),
-    ...simpleView({ specs, branches: branchesFull(fresh), integrity: integrityDiff(cfg) ?? [], checks, checksRunning, guards: recentGuards(20),
+    ...simpleView({ specs, branches: branchesFull(fresh), integrity: pending ?? [], settings: unsentSettings(cfg, pending), checks, checksRunning, guards: recentGuards(20),
       roadmap: roadmap(), minScore: cfg.roles?.reviewer?.minScore ?? 70, archived: archivedCount(), waiting: waitingOnHuman(), hashOf: contractHash }),
   };
 }
@@ -272,6 +281,7 @@ const server = createServer(async (req, res) => {
     }
 
     const data = await body(req);
+    unsentCache.at = 0;
     if (BRANCH_ACTIONS.has(url.pathname)) branchCache.at = 0;   // la prochaine lecture redemande l'état des branches
     let result;
     if (url.pathname === '/api/approve') { result = approve(String(data.id), String(data.hash), 'tableau de bord'); if (result.ok) say(`${data.id} approuvée`); }
@@ -290,6 +300,7 @@ const server = createServer(async (req, res) => {
     else if (url.pathname === '/api/fetch') { result = fetchRemote(); if (result.ok) say('branches distantes actualisées'); }
     else if (url.pathname === '/api/checkout') { result = openBranch(String(data.branch)); if (result.ok) say(`branche ouverte : ${result.branch}`); }
     else if (url.pathname === '/api/send') { result = sendApprovals(); if (result.ok) say(`approbations envoyées sur ${result.branch}`); }
+    else if (url.pathname === '/api/send-settings') { const cfg = loadConfig({ fresh: true }); result = sendSettings(cfg, integrityDiff(cfg)); if (result.ok) say(result.via === 'branche' ? `réglages envoyés sur la branche ${result.branch}, à fusionner` : `réglages envoyés sur ${result.branch}`); }
     else if (url.pathname === '/api/update') { result = updateFolder(); if (result.ok) say(`dossier mis à jour (${result.branch}, ${result.updated} enregistrement(s))`); }
     else if (url.pathname === '/api/github') result = recheckGithub();
     else if (url.pathname === '/api/nudge') { result = nudgeThread(String(data.branch), modeOf(loadConfig({ fresh: true })) === 'simple' ? { compose: simpleNudge } : {}); if (result.ok) say(result.via === 'fil' ? 'fil relancé par un message direct' : `fil relancé par un commentaire sur la PR #${result.pr}`); }
