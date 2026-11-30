@@ -33,6 +33,31 @@ export function loadConfig({ fresh = false } = {}) {
   return cfg;
 }
 
+/**
+ * Mode de travail (project.config.json → mode). « complet » : l'humain enchaîne /spec, l'approbation, /implement et
+ * /review. « simple » : l'humain écrit sa demande, l'agent enchaîne seul jusqu'à la PR (skill auto). Sans réglage, ou
+ * avec une valeur inconnue (signalée par le contrôle « config ») : complet.
+ */
+export const MODES = ['complet', 'simple'];
+export const modeOf = (cfg = loadConfig()) => (cfg.mode === 'simple' ? 'simple' : 'complet');
+/** Réglages propres au mode simple, avec leurs valeurs par défaut. */
+/** Sujets pour lesquels le mode simple confirme toujours avec l'humain, quelles que soient les notes que l'agent se donne. */
+export const SENSITIVE_TOPICS = ['mot de passe', 'authentif', 'paiement', 'bancaire', 'factur', 'migration', 'données personnelles', 'rgpd',
+  'mise en production', 'déploie', 'secret', 'clé d.api', 'droits d.accès', 'supprim\\w* (toutes? |tous )?(les |des )?(données|comptes?|utilisateurs?)'];
+export const simpleSettings = (cfg = loadConfig()) => ({ tasksMax: 6, reviewRoundsMax: 3, sensitive: SENSITIVE_TOPICS, ...(cfg.simple ?? {}) });
+/**
+ * En mode simple, personne ne relit la spec avant le code : ce qui reste doit bloquer. La porte est donc toujours
+ * bloquante et ces contrôles valent « error », quoi que dise gate.* dans la configuration.
+ */
+export const SIMPLE_FLOOR = ['integrity', 'secrets', 'spec-link', 'spec-approval', 'spec-coverage', 'review', 'tests'];
+/** Porte de qualité réellement appliquée : { mode: 'warn' | 'enforce', checks: { contrôle: niveau } }. */
+export function effectiveGate(cfg = loadConfig()) {
+  const checks = { ...(cfg.gate?.checks ?? {}) };
+  if (modeOf(cfg) !== 'simple') return { mode: cfg.gate?.mode, checks };
+  for (const id of SIMPLE_FLOOR) checks[id] = 'error';
+  return { mode: 'enforce', checks };
+}
+
 /** Chemin relatif au dépôt, toujours avec des « / » (Windows compris). */
 export const rel = (p) => relative(ROOT, resolve(ROOT, p)).split(sep).join('/');
 export const read = (p) => readFileSync(join(ROOT, p), 'utf8');

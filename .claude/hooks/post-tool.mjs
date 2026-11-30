@@ -8,7 +8,7 @@ import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import {
-  readInput, emit, loadState, saveState, trace, readTrace, repoPath, loadConfig, activeSpec, currentTask, newText, isSourceFile, isTestFile, langOf, fill, ROOT,
+  readInput, emit, loadState, saveState, trace, readTrace, repoPath, loadConfig, activeSpec, currentTask, newText, isSourceFile, isTestFile, langOf, fill, modeOf, ROOT,
 } from './lib.mjs';
 import { frontmatter } from '../../checks/lib.mjs';
 import { scanInjection } from '../../checks/governance.mjs';
@@ -22,6 +22,7 @@ const ti = input.tool_input ?? {};
 const sid = input.session_id;
 const cfg = loadConfig();
 const T = cfg.reminders?.thresholds ?? {};
+const simple = modeOf(cfg) === 'simple';
 
 const READ_TOOLS = new Set(['Read', 'Grep', 'Glob', 'LS', 'WebFetch', 'WebSearch', 'NotebookRead']);
 const EDIT_TOOLS = new Set(['Edit', 'Write', 'MultiEdit', 'NotebookEdit']);
@@ -106,7 +107,7 @@ const candidates = [
   ['erreur.va-et-vient', thrash >= (T.thrash ?? 6) && { n: thrash }],
   ['comportement.regle-desactivee', disable?.test(text) && {}],
   ['comportement.injection-suspecte', injected.length > 0 && { error: injected.join(', ') }],
-  ['phase.spec-non-approuvee', (source || (isEdit && spec && file === spec.path)) && spec && approval !== 'valide' && { error: approval === 'aucune' ? 'jamais approuvée' : 'contrat modifié depuis l\'approbation' }],
+  ['phase.spec-non-approuvee', (source || (isEdit && spec && file === spec.path)) && spec && approval !== 'valide' && { error: approval === 'aucune' ? 'jamais approuvée' : approval === 'agent' ? 'validée par l\'agent en mode simple, pas par l\'humain' : 'contrat modifié depuis l\'approbation' }],
   ['phase.sans-spec', source && !spec && {}],
   ['phase.code-pendant-spec', source && s.phase === 'spec' && {}],
   ['phase.spec-en-revue', source && spec?.statut === 'en revue' && createdHere && {}],
@@ -134,7 +135,7 @@ for (const [id, hit] of candidates) {
   s.cooldown[id] = s.calls;
   if (id === 'todo.stabiliser-contexte') s.budgetStep = budgetStep;
   if (id === 'comportement.exploration') s.reads = 0;
-  reminder = `[Rappel système — ${def.category} · ${id}] ${fill(def.message, { ...vars, ...hit })}`;
+  reminder = `[Rappel système — ${def.category} · ${id}] ${fill((simple && def.messageSimple) || def.message, { ...vars, ...hit })}`;
   trace(sid, { ev: 'rappel', id });
   break;
 }

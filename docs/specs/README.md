@@ -16,6 +16,21 @@ est donné par `node tools/specs.mjs next` : quatre chiffres au minimum, puis `S
   un test (`spec-coverage`) et le verdict du critique indépendant doit exister (`review`).
 - `terminée` : après fusion de la PR.
 
+## En mode simple (`project.config.json` → `mode: "simple"`)
+Le cycle de vie est le même, mais l'agent le parcourt seul avec `/auto`, de la demande à la PR :
+- la spec s'ouvre sur la **demande d'origine** (section 0), recopiée mot pour mot ;
+- `brouillon` → `approuvée` ne demande pas l'humain si la demande est claire et peu risquée : c'est
+  `node tools/auto.mjs engage SPEC-NNNN <10 notes de risque>` qui valide, et l'enregistre dans le même registre avec
+  `par: "agent"`. Il refuse tant qu'une question de la section 9 est ouverte, que la grille de risque dépasse le
+  seuil, que la demande touche un sujet sensible (`simple.sensitive`) ou que le plan compte plus de
+  `simple.tasksMax` tâches : l'agent pose alors une ou deux questions et attend un message de l'humain ;
+- sans spec validée, l'écriture de code est refusée ; une PR n'est verte que si sa spec est `en revue`, avec ses
+  tests et le verdict du critique indépendant ;
+- `terminée` est posé automatiquement quand la PR a été fusionnée.
+
+Une validation faite par l'agent ne vaut pas approbation humaine : si le projet repasse en mode complet, les specs
+encore ouvertes doivent être approuvées par l'humain.
+
 ## Feuille de route
 `feuille-de-route.md` est la liste de travail produite par `/vision` : les prochaines fonctionnalités, de la plus
 petite chose qu'on peut essayer à la suite. Elle peut changer à tout moment ; seule une spec approuvée engage

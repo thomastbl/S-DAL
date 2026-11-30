@@ -119,9 +119,62 @@ dépendances et caches d'avant ne sont pas touchés ; ceux apparus depuis sont r
 | Pousser, ouvrir la PR, fusionner | toi (l'agent demande) | la CI bloque si un contrôle échoue |
 | Avant de compacter une longue session | agent | `/flush`, puis `/compact` |
 
+Ce tableau décrit le **mode complet**, celui du départ. En **mode simple**, tu écris seulement ta demande : voir la
+section suivante.
+
 Tu n'as pas besoin de lire le code. Ce que tu relis : la spec (deux pages, en langage courant), le **résumé pour
 humain** de la PR, la note du reviewer, les critères marqués `(manuel)` — utiles pour un jeu, où le ressenti ne se
 teste pas — et `docs/CARTE.md`, la carte du projet.
+
+## Mode simple : tu écris ta demande, l'agent fait le reste
+
+Réglage `mode` de `project.config.json` : `"complet"` (valeur de départ) ou `"simple"`. Il se change dans le tableau
+de bord, ou à la main puis `node scripts/configure.mjs`. L'agent ne peut pas le changer lui-même. Il prend effet à
+la session suivante.
+
+En mode simple, tu écris ce que tu veux, en langage courant, sans commande. L'agent applique `/auto` de lui-même :
+
+| Étape | Qui | Ce qui se passe |
+|---|---|---|
+| Écrire la demande | toi | « je veux que le joueur puisse… » |
+| Écrire la spec | agent + planner | la spec commence par ta demande, recopiée mot pour mot |
+| Valider la spec | la machine | `node tools/auto.mjs engage` : demande claire et peu risquée, l'agent avance ; sinon il te pose une ou deux questions simples et attend ta réponse |
+| Tests, puis code | agent + tester | une tâche à la fois, contrôles après chaque tâche |
+| Revue | reviewer | il vérifie aussi que la spec dit bien ce que tu as demandé |
+| PR | agent | résumé en langage courant, qui commence par « Ce que j'ai compris de ta demande » |
+| Fusionner | **toi uniquement** | c'est là que tu gardes le dernier mot |
+
+**Ce qui est gardé**, parce que c'est ce qui empêche un projet de se dégrader : la spec écrite avant le code et qui
+reste la référence, les tests écrits avant le code, les contrôles automatiques, la protection des règles, le critique
+indépendant, les traces et la mémoire du projet.
+
+**Ce qui est allégé** : tu n'enchaînes plus `/spec`, `/implement` et `/review`, tu n'approuves plus chaque spec, et
+un ADR n'est écrit que pour un vrai choix d'architecture.
+
+**Ce qui devient plus strict**, pour compenser l'absence de ta relecture de la spec :
+
+- Sans spec validée, l'écriture de code est refusée, par l'éditeur comme par le shell (en mode complet, c'est un
+  rappel).
+- La porte de qualité est toujours bloquante, quel que soit `gate.mode`, et les contrôles `integrity`, `secrets`,
+  `spec-link`, `spec-approval`, `spec-coverage`, `review` et `tests` valent toujours `error`.
+- Une PR n'est verte que si sa spec est `en revue` : toutes les tâches faites, chaque critère cité par un test, et le
+  verdict du critique indépendant enregistré.
+- L'agent ne peut pas se répondre à ta place : quand une question t'est posée, la validation attend un message de ta
+  part. Il ne peut pas non plus fusionner, ni pousser sur la branche principale sans ton accord.
+
+**Quand l'agent te pose-t-il une question ?** Quand le planner relève une ambiguïté, quand la grille de risque
+(`docs/quality/risk-grid.md`) dépasse le seuil, quand le plan compte plus de `simple.tasksMax` tâches (6), ou quand
+ta demande touche un sujet sensible (mots de passe, paiement, données personnelles, migration, mise en production,
+suppression de données… : liste `simple.sensitive`). Ce dernier filet ne dépend pas du jugement de l'agent : la
+machine lit ta demande. Il te pose la question en langage courant, avec les réponses possibles.
+
+**Limites.** Les notes de risque sont données par l'agent : c'est la machine qui calcule et tranche, mais c'est lui
+qui évalue. Personne ne relit la spec avant le code ; si l'agent a mal compris sans s'en douter, tu le vois dans le
+résumé de la PR, avant de fusionner, et non avant le code. Pour un changement délicat, repasse en mode complet.
+Le critique indépendant réévalue ces notes et refuse une spec sous-notée. Dans une session où les garde-fous ne
+tournent pas (ni réglages du dépôt, ni plugin), ta réponse à une question ne peut pas être vérifiée : l'agent ne
+valide alors rien à ta place, il te demande de valider la spec toi-même (tableau de bord ou
+`node tools/approve.mjs SPEC-NNNN`).
 
 ## Mettre à jour S-DAL dans un projet
 
@@ -222,7 +275,9 @@ gouvernance. Puis redémarre Claude Code. L'agent ne peut ni modifier ce fichier
 
 | Clé | Rôle | Valeurs |
 |---|---|---|
-| `gate.mode` | la porte de qualité bloque-t-elle ? | `warn` (départ), `enforce` |
+| `mode` | qui enchaîne les étapes : toi (`complet`) ou l'agent, de ta demande à la PR (`simple`) | `complet` (départ), `simple` |
+| `simple` | réglages du mode simple : tâches par spec, tours de revue avant de demander de l'aide, sujets toujours confirmés avec toi | `tasksMax` (6), `reviewRoundsMax` (3), `sensitive` (liste par défaut) |
+| `gate.mode` | la porte de qualité bloque-t-elle ? Toujours bloquante en mode simple | `warn` (départ), `enforce` |
 | `gate.checks.<contrôle>` | niveau de chaque contrôle | `error`, `warn`, `off` |
 | `principles` | règles de développement par défaut : modules débranchables, clean architecture, zéro commentaire | voir ci-dessous |
 | `limits` | tailles : mémoire, duplication, PR, couplage, durée des tests | nombres |
@@ -305,7 +360,7 @@ sensibles avant exécution (`patterns` vide = toutes les commandes ; `enabled: f
 
 | Manifestation de l'entropie | Contre-mesures | Où |
 |---|---|---|
-| Dérive par rapport à l'intention architecturale | spec approuvée par l'humain ; planificateur en lecture seule ; couches vérifiées ; règles par couche chargées à la demande | `docs/specs/`, `.claude/agents/planner.md`, contrôles `spec-link`, `architecture` |
+| Dérive par rapport à l'intention architecturale | spec approuvée par l'humain, ou en mode simple validée par la machine et relue par le critique contre la demande d'origine ; planificateur en lecture seule ; couches vérifiées ; règles par couche chargées à la demande | `docs/specs/`, `.claude/agents/planner.md`, contrôles `spec-link`, `architecture` |
 | Défauts invisibles aux tests | couches, cycles, couplage, lisibilité, duplication, sécurité contrôlés à part ; code turnover | `checks/code.mjs`, `scripts/metrics/turnover.mjs` |
 | Oubli des instructions | 26 rappels en 6 catégories, déclenchés par des événements ; ré-ancrage après compaction | `.claude/hooks/reminders.json`, `.claude/hooks/post-tool.mjs` |
 | Saturation du contexte | carte du dépôt classée, extraction ciblée, lecture bornée, troncature, sorties compactes | `tools/ctx.mjs`, `.claude/hooks/guard-read.mjs` |
@@ -341,6 +396,8 @@ node tools/approve.mjs SPEC-0001       # toi uniquement : approuver une spec dep
 node tools/ctx.mjs map                 # carte du dépôt classée   | symbol <Nom> | kb <mots> | diagram --write
 node tools/trace.mjs report SPEC-0001  # graphe d'exécution d'une spec | tail
 node tools/specs.mjs next              # prochain numéro de spec | path SPEC-0001 | archive | roadmap
+node tools/auto.mjs mode               # mode simple : réglages | engage SPEC-0001 <10 notes> | close
+node --test selftest/*.test.mjs        # depuis le dossier S-DAL : tests de S-DAL lui-même
 node tools/risk.mjs 2 3 2 4 5 1 1 1 3 1   # grille de risque
 node scripts/metrics/turnover.mjs      # code turnover, agent contre humain
 ```

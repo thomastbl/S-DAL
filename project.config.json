@@ -3,6 +3,11 @@
     "name": "mon-projet",
     "type": null
   },
+  "mode": "complet",
+  "simple": {
+    "tasksMax": 6,
+    "reviewRoundsMax": 3
+  },
   "gate": {
     "mode": "warn",
     "checks": {
@@ -84,6 +89,7 @@
       "node tools/trace.mjs",
       "node tools/risk.mjs",
       "node tools/specs.mjs",
+      "node tools/auto.mjs",
       "ls",
       "pwd",
       "cat",
@@ -210,7 +216,8 @@
     "Tableau-de-bord.command",
     "Tableau-de-bord.sh",
     "plugin/",
-    ".claude-plugin/"
+    ".claude-plugin/",
+    "selftest/"
   ],
   "specs": {
     "keepClosed": 20,

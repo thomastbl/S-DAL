@@ -193,7 +193,7 @@ function create({ parent, name, type, inPlace }) {
     if (dest === TEMPLATE || dest.startsWith(TEMPLATE + sep)) return { ok: false, error: 'Le projet ne peut pas être créé à l\'intérieur du dossier S-DAL.' };
     if (existsSync(dest) && readdirSync(dest).length) return { ok: false, error: `Le dossier ${dest} existe déjà et n'est pas vide. Choisis un autre nom ou un autre emplacement.` };
     mkdirSync(dest, { recursive: true });
-    const skip = new Set(['.git', 'node_modules', 'plugin', '.claude-plugin']);
+    const skip = new Set(['.git', 'node_modules', 'plugin', '.claude-plugin', 'selftest']);
     cpSync(TEMPLATE, dest, {
       recursive: true,
       filter: (src) => {

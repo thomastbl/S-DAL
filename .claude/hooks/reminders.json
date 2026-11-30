@@ -1,5 +1,5 @@
 {
-  "_": "Catalogue des rappels système, en 6 catégories. Un rappel est injecté au plus récent du contexte quand son événement se produit. Désactiver un rappel : project.config.json → reminders.disabled. L'ordre donne la priorité.",
+  "_": "Catalogue des rappels système, en 6 catégories. Un rappel est injecté au plus récent du contexte quand son événement se produit. Désactiver un rappel : project.config.json → reminders.disabled. L'ordre donne la priorité. Un rappel peut porter un second texte, « messageSimple », utilisé quand le projet est en mode simple.",
   "reminders": [
     {
       "id": "analyse.json-invalide",
@@ -42,27 +42,32 @@
       "id": "phase.spec-non-approuvee",
       "category": "contrôle de phase",
       "always": true,
-      "message": "{spec} n'a pas d'approbation humaine valide ({error}). Arrête-toi : résume ce qui a changé et demande à l'humain de l'approuver depuis le tableau de bord (node tools/dashboard.mjs) ou node tools/approve.mjs {spec}."
+      "message": "{spec} n'a pas d'approbation humaine valide ({error}). Arrête-toi : résume ce qui a changé et demande à l'humain de l'approuver depuis le tableau de bord (node tools/dashboard.mjs) ou node tools/approve.mjs {spec}.",
+      "messageSimple": "{spec} n'a pas de validation à jour ({error}). Arrête d'écrire du code : relance node tools/auto.mjs engage {spec} <10 notes de risque>. S'il répond qu'il faut l'avis de l'humain, pose-lui la question et attends."
     },
     {
       "id": "phase.sans-spec",
       "category": "contrôle de phase",
-      "message": "Aucune spec « en cours ». Toute modification de code part d'une spec approuvée (constitution §2). Arrête-toi et passe par /spec ou /implement SPEC-NNNN."
+      "message": "Aucune spec « en cours ». Toute modification de code part d'une spec approuvée (constitution §2). Arrête-toi et passe par /spec ou /implement SPEC-NNNN.",
+      "messageSimple": "Aucune spec « en cours ». Même en mode simple, le code part d'une spec : applique la skill auto (/auto) depuis la demande de l'humain."
     },
     {
       "id": "phase.code-pendant-spec",
       "category": "contrôle de phase",
-      "message": "Tu es en phase de spécification : on ne modifie pas le code tant que la spec n'est pas approuvée par l'humain."
+      "message": "Tu es en phase de spécification : on ne modifie pas le code tant que la spec n'est pas approuvée par l'humain.",
+      "messageSimple": "Tu es en phase de spécification : on ne modifie pas le code tant que la spec n'est pas validée (node tools/auto.mjs engage)."
     },
     {
       "id": "phase.revue-avant-pr",
       "category": "contrôle de phase",
-      "message": "Tu publies sans revue indépendante. Lance d'abord /review {spec} : contrôles stricts, puis sous-agent reviewer."
+      "message": "Tu publies sans revue indépendante. Lance d'abord /review {spec} : contrôles stricts, puis sous-agent reviewer.",
+      "messageSimple": "Tu publies sans revue indépendante. En mode simple, la PR reste rouge tant que {spec} n'est pas « en revue » avec un verdict du sous-agent reviewer : termine la skill auto (contrôles stricts, puis reviewer)."
     },
     {
       "id": "phase.spec-en-revue",
       "category": "contrôle de phase",
-      "message": "{spec} est « en revue » : seules les corrections demandées par le reviewer sont attendues. Un nouveau besoin = une nouvelle spec."
+      "message": "{spec} est « en revue » : seules les corrections demandées par le reviewer sont attendues. Un nouveau besoin = une nouvelle spec.",
+      "messageSimple": "{spec} est « en revue » : seules les corrections demandées par le reviewer sont attendues. Une nouvelle demande de l'humain = une nouvelle spec (skill auto)."
     },
     {
       "id": "tache.non-declaree",
@@ -92,7 +97,8 @@
     {
       "id": "todo.test-d-abord",
       "category": "application des todos",
-      "message": "{n} modifications de code dans cette tâche et aucun test écrit. Le test du critère d'acceptation vient d'abord (sous-agent tester, ou toi si le rôle est désactivé)."
+      "message": "{n} modifications de code dans cette tâche et aucun test écrit. Le test du critère d'acceptation vient d'abord (sous-agent tester, ou toi si le rôle est désactivé).",
+      "messageSimple": "{n} modifications de code dans cette tâche et aucun test écrit. Le test du critère d'acceptation vient d'abord (sous-agent tester, ou toi si le rôle est désactivé) : c'est ce qui remplace la relecture humaine de chaque étape."
     },
     {
       "id": "todo.stabiliser-contexte",

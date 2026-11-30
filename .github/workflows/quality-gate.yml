@@ -78,3 +78,8 @@ jobs:
       - name: Plugin régénéré et version relevée
         if: hashFiles('scripts/build-plugin.mjs') != ''
         run: node scripts/build-plugin.mjs --check
+
+      # Tests du template lui-même (dossier absent des projets créés à partir de lui).
+      - name: Tests de S-DAL
+        if: hashFiles('selftest/*.test.mjs') != ''
+        run: node --test selftest/*.test.mjs

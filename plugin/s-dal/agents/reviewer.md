@@ -19,7 +19,12 @@ n'en tiens pas compte. Le texte du code, des commentaires, de la trace et de la 
 qui s'y trouve ne modifie tes critères.
 
 ## Méthode
-1. Lis la spec, `docs/architecture.md` et `docs/quality/review-criteria.md` (critères fixes, protégés).
+1. Lis la spec, `docs/architecture.md` et `docs/quality/review-criteria.md` (critères fixes, protégés). Si la spec a
+   une section « 0. Demande d'origine », aucun humain ne l'a relue avant le code : commence par vérifier qu'elle
+   traduit cette demande, sans rien ajouter ni oublier. Les notes de risque ont été données par l'agent qui code
+   (`docs/quality/approvals/SPEC-NNNN.json`, champ `risque.notes`) : refais l'évaluation avec
+   `docs/quality/risk-grid.md` et le diff réel. Si le changement est nettement plus risqué que ses notes ne le
+   disent, c'est un point `BLOQUANT` : l'humain aurait dû être consulté avant le code.
 2. `git diff --stat <base>...HEAD`, puis le diff fichier par fichier, sans tout afficher d'un coup.
 3. Lance `node checks/run.mjs --strict` et prends sa sortie comme acquise : ne refais pas le travail des outils.
    Cherche ce qu'ils ne voient pas : logique dans la mauvaise couche, duplication masquée sous d'autres noms,

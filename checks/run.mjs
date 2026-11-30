@@ -12,7 +12,7 @@
 //   node checks/run.mjs --relock        HUMAIN UNIQUEMENT : valide les fichiers de gouvernance relus
 import { appendFileSync, mkdirSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadConfig, changedFiles, rel, writeLog, STATE_DIR } from './lib.mjs';
+import { loadConfig, changedFiles, rel, writeLog, STATE_DIR, effectiveGate, modeOf } from './lib.mjs';
 import { governanceChecks, governanceForFiles, relock } from './governance.mjs';
 import { codeChecks, stackLabel } from './code.mjs';
 import { assertHuman } from '../tools/human-only.mjs';
@@ -22,6 +22,7 @@ const flag = (f) => args.includes(f);
 const opt = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : undefined; };
 const HISTORY = join(STATE_DIR, 'check-history.jsonl');
 const cfg = loadConfig();
+const gate = effectiveGate(cfg);
 
 if (flag('--relock')) {
   assertHuman('la validation des fichiers de gouvernance', { tty: false });
@@ -41,7 +42,7 @@ if (flag('--report')) {
   console.log('Historique local des contrôles (étape 4 : rendre bloquants ceux dont le signal est fiable)\n');
   console.log('contrôle'.padEnd(22), 'niveau'.padEnd(8), 'ok'.padStart(5), 'échecs'.padStart(7), 'ignorés'.padStart(8), ' conseil');
   for (const [id, s] of Object.entries(stats).sort()) {
-    const level = cfg.gate.checks[id] ?? 'error';
+    const level = gate.checks[id] ?? 'error';
     const rate = s.fail / Math.max(1, s.ok + s.fail);
     const advice = level === 'warn' && s.ok + s.fail >= 10 && rate < 0.2 ? '→ peut passer à « error »' : level === 'error' && rate > 0.5 ? '→ beaucoup d\'échecs : faux positifs ? (docs/quality/false-positives.md)' : '';
     console.log(id.padEnd(22), level.padEnd(8), String(s.ok).padStart(5), String(s.fail).padStart(7), String(s.skip).padStart(8), ` ${advice}`);
@@ -50,7 +51,7 @@ if (flag('--report')) {
 }
 
 const strict = flag('--strict');
-const enforce = strict || cfg.gate.mode === 'enforce';
+const enforce = strict || gate.mode === 'enforce';
 const fileMode = flag('--files');
 const files = fileMode ? args.slice(args.indexOf('--files') + 1).filter((a) => !a.startsWith('--')).map(rel) : flag('--changed') ? changedFiles() : null;
 const only = opt('--only')?.split(',');
@@ -66,19 +67,19 @@ function plan() {
     if (c.perStack) for (const stack of cfg.stacks) jobs.push({ id: c.id, label: `${c.id} [${stackLabel(stack)}]`, exec: () => c.run({ cfg, stack, files, fileMode }) });
     else if (!(fileMode && c.id === 'duplication')) jobs.push({ id: c.id, label: c.id, exec: () => c.run({ cfg, files }) });
   }
-  return jobs.filter((j) => (cfg.gate.checks[j.id] ?? 'error') !== 'off' && (!only || only.includes(j.id)));
+  return jobs.filter((j) => (gate.checks[j.id] ?? 'error') !== 'off' && (!only || only.includes(j.id)));
 }
 
 const results = [];
 for (const job of plan()) {
   let r;
   try { r = job.exec(); } catch (e) { r = { ok: false, summary: `le contrôle a planté : ${e.message}`, details: e.stack ?? '' }; }
-  results.push({ ...job, ...r, level: strict ? 'error' : (cfg.gate.checks[job.id] ?? 'error') });
+  results.push({ ...job, ...r, level: strict ? 'error' : (gate.checks[job.id] ?? 'error') });
 }
 
 // Sortie compacte : chaque ligne coûte du contexte à l'agent. Le détail complet va dans .claude/state/logs.
 const out = [];
-const modeLabel = strict ? 'strict' : enforce ? 'bloquant' : 'avertissement (rien ne bloque)';
+const modeLabel = `${strict ? 'strict' : enforce ? 'bloquant' : 'avertissement (rien ne bloque)'}${modeOf(cfg) === 'simple' ? ' · mode simple' : ''}`;
 if (!fileMode) out.push(`Contrôles — mode ${modeLabel}`);
 if (!cfg.stacks.length && !fileMode) out.push('  ! aucune pile initialisée : node scripts/init.mjs --list');
 let blocking = 0; let warnings = 0;

@@ -13,18 +13,28 @@ import { fileURLToPath } from 'node:url';
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const OUT = join(ROOT, 'plugin', 's-dal');
 const NAME = 's-dal';
-const COMMANDS = ['vision', 'spec', 'implement', 'review', 'flush', 'adr'];
+const COMMANDS = ['vision', 'spec', 'implement', 'review', 'flush', 'adr', 'auto'];
+/** Commandes que Claude lance de lui-même : en mode simple, toute demande qui change le code passe par /auto. */
+const SELF_STARTED = new Set(['auto']);
 const AGENTS = ['planner', 'tester', 'reviewer'];
 const PLUGIN_DIR = `plugin/${NAME}`;
 const MANIFEST = `${PLUGIN_DIR}/.claude-plugin/plugin.json`;
 
-const WHERE = [
+const PLACE = [
   '> **Où travailler.** Cette commande agit sur un projet S-DAL : le dossier qui contient `project.config.json`.',
   '> Place-toi à sa racine avant de lancer une commande `node …`. Si la session contient plusieurs projets S-DAL,',
   '> demande à l\'humain lequel est visé.',
   '>',
+];
+const WHERE = [
+  ...PLACE,
   '> **Approbation.** Tu n\'approuves jamais une spec. Dans une session cloud, pousse la branche, puis demande à',
   '> l\'humain de l\'approuver sur son ordinateur : tableau de bord du projet, panneau « Fils cloud ».',
+].join('\n');
+const WHERE_SELF_STARTED = [
+  ...PLACE,
+  '> **Validation.** Tu ne passes jamais une spec à « approuvée » à la main : en mode simple, c\'est',
+  '> `node tools/auto.mjs engage` qui la valide, ou qui te dit quoi demander à l\'humain dans ce fil.',
 ].join('\n');
 
 /** /spec → /s-dal:spec, sans toucher aux chemins (docs/specs, .claude/skills/spec). */
@@ -39,8 +49,9 @@ function skill(name) {
   const body = text.slice(end + 4);
   // Dans un fil cloud, la demande arrive souvent en clair (« lance la spec de F3 ») : Claude doit pouvoir appeler la
   // commande quand on la lui demande. La description le borne, et les garde-fous refusent tout code sans spec approuvée.
-  head = head.replace(/^disable-model-invocation:.*\n?/m, '')
-    .replace(/^description:\s*(.*)$/m, (m, d) => `description: ${d.replace(/\s+$/, '')} À n'utiliser que si l'humain ou la tâche reçue le demande explicitement.`);
+  head = head.replace(/^disable-model-invocation:.*\n?/m, '');
+  if (SELF_STARTED.has(name)) return `${head.trimEnd()}\n---\n\n${WHERE_SELF_STARTED}\n${prefixAgents(prefixCommands(body))}`;
+  head = head.replace(/^description:\s*(.*)$/m, (m, d) => `description: ${d.replace(/\s+$/, '')} À n'utiliser que si l'humain ou la tâche reçue le demande explicitement.`);
   return `${head.trimEnd()}\n---\n\n${WHERE}\n${prefixAgents(prefixCommands(body))}`;
 }
 

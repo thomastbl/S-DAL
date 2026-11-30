@@ -1,9 +1,19 @@
 // Utilitaires des hooks Claude Code. Aucune dépendance externe.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, isAbsolute, relative, resolve, sep } from 'node:path';
-import { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile, stackOf, isIgnoredPath } from '../../checks/lib.mjs';
+import { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile, stackOf, isIgnoredPath, modeOf } from '../../checks/lib.mjs';
 
-export { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile };
+import { approvalOf } from '../../checks/approvals.mjs';
+
+export { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile, modeOf };
+
+/**
+ * Preuves d'une réponse de l'humain (mode simple) : écrites par tools/auto.mjs et par le hook prompt-submit, jamais par
+ * l'agent. Le motif couvre le dossier d'état entier (un joker comme « dernier* » vise le fichier sans le nommer) et ce
+ * qui fabriquerait la preuve depuis le shell : relancer le hook, ou appeler sa fonction.
+ */
+export const HUMAN_PROOF_FILE = /^\.claude\/state\/(attente-humain|dernier-message-humain)\.json$/;
+export const HUMAN_PROOF = /\.claude\/+state(\/|\b)|(^|[\s"'/])state\/[^\s"']*[*?[]|attente-humain|dernier-message-humain|hooks\/prompt-submit|noteHumanMessage/;
 
 /**
  * Entrée du hook. Quand le garde-fou est lancé par les réglages du dépôt (et non par le plugin S-DAL), il laisse une
@@ -87,6 +97,20 @@ export function isSourceFile(rel, cfg = loadConfig()) {
   if (stack.languages?.length && !stack.languages.includes(langOf(rel, cfg)[0])) return false;
   if (stack.source?.length && !stack.source.some((d) => rel.startsWith(`${d.replace(/\/$/, '')}/`))) return false;
   return !isIgnoredPath(rel, stack, cfg);
+}
+
+/**
+ * Mode simple : personne ne relit la spec avant le code, donc le code n'existe pas sans spec validée. Renvoie la raison
+ * de refuser l'écriture de ce fichier, ou null. C'est ce refus qui garde le développement piloté par la spec quand
+ * l'humain n'enchaîne plus les commandes lui-même.
+ */
+export function codeWithoutSpec(rel, cfg = loadConfig()) {
+  if (modeOf(cfg) !== 'simple' || !isSourceFile(rel, cfg)) return null;
+  const spec = activeSpec();
+  if (!spec) return `Mode simple : pas de code sans spec. Aucune spec n'est « en cours » : passe par la skill auto (/auto <demande>), qui écrit la spec, la valide (node tools/auto.mjs engage), puis la passe à « en cours » avant ${rel}.`;
+  const { state } = approvalOf(spec, undefined, cfg);
+  if (state === 'valide') return null;
+  return `Mode simple : ${spec.id} n'a pas de validation à jour (${state === 'aucune' ? 'jamais validée' : 'contrat modifié depuis la validation'}). Relance node tools/auto.mjs engage ${spec.id} <10 notes de risque> avant de modifier ${rel}.`;
 }
 
 export const fill = (template, vars) => template.replace(/\{(\w+)\}/g, (m, k) => (vars[k] !== undefined ? String(vars[k]) : m));

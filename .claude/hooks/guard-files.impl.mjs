@@ -4,7 +4,7 @@
 // pas d'édition sans lecture préalable ni sur une lecture obsolète.
 import { readFileSync, existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { readInput, decide, repoPath, isProtected, loadConfig, newText, unlocked, readTrace, ROOT } from './lib.mjs';
+import { readInput, decide, repoPath, isProtected, loadConfig, newText, unlocked, readTrace, ROOT, modeOf, codeWithoutSpec, HUMAN_PROOF_FILE } from './lib.mjs';
 import { SECRET_PATTERNS } from '../../checks/lib.mjs';
 import { scanInjection } from '../../checks/governance.mjs';
 
@@ -21,6 +21,7 @@ if (isProtected(rel, cfg)) {
   decide(input, 'deny', `« ${rel} » est un fichier de gouvernance (configuration, constitution, critères de qualité, hooks, outils, CI). `
     + 'Tu ne peux pas le modifier. Écris une proposition dans docs/proposals/ (constat, règle proposée, exemple) et signale-la à l\'humain.');
 }
+if (HUMAN_PROOF_FILE.test(rel)) decide(input, 'deny', 'Ce fichier prouve que l\'humain a répondu à une question : il est écrit par les outils du projet, jamais par l\'agent. Pose ta question à l\'humain et attends sa réponse.');
 if (/^docs\/traces\/.*\.review\.json$/.test(rel)) decide(input, 'deny', 'Le verdict de revue est écrit par le hook à partir de la réponse du sous-agent reviewer, jamais par l\'agent qui code.');
 if (/(^|\/)\.env(\.|$)/.test(rel) && !rel.endsWith('.env.example')) decide(input, 'deny', 'Les fichiers .env contiennent des secrets : l\'agent ne les écrit pas. Mets à jour .env.example et demande à l\'humain.');
 
@@ -42,9 +43,15 @@ if (/^docs\/specs\/SPEC-\d{4,}/.test(rel) && /^statut:\s*approuvée\s*$/m.test(t
   const p = join(ROOT, rel);
   const current = existsSync(p) ? (readFileSync(p, 'utf8').match(/^statut:\s*(.+)$/m) ?? [])[1]?.trim() : null;
   if (!current || current === 'brouillon') {
-    decide(input, 'deny', 'Seul l\'humain approuve une spec, depuis le tableau de bord (node tools/dashboard.mjs) ou node tools/approve.mjs. Laisse-la en « brouillon », résume-la en langage courant et demande-lui de la relire.');
+    decide(input, 'deny', modeOf(cfg) === 'simple'
+      ? 'Une spec ne passe pas à « approuvée » à la main. En mode simple, c\'est node tools/auto.mjs engage SPEC-NNNN <10 notes de risque> qui la valide, ou qui te dit quoi demander à l\'humain.'
+      : 'Seul l\'humain approuve une spec, depuis le tableau de bord (node tools/dashboard.mjs) ou node tools/approve.mjs. Laisse-la en « brouillon », résume-la en langage courant et demande-lui de la relire.');
   }
 }
+
+// Mode simple : pas de code sans spec validée.
+const noSpec = codeWithoutSpec(rel, cfg);
+if (noSpec) decide(input, 'deny', noSpec);
 
 // Pas d'édition sans lecture préalable, ni sur une lecture obsolète (le fichier a changé depuis).
 const abs = join(ROOT, rel);

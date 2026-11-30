@@ -186,10 +186,11 @@ for (const root of active) {
 }
 
 if (HOOK === 'session-start') {
-  const note = 'S-DAL est fourni ici par son plugin. Les commandes portent son nom : /s-dal:vision, /s-dal:spec, /s-dal:implement, /s-dal:review, /s-dal:flush, /s-dal:adr '
-    + '(là où un document du projet écrit /spec, lis /s-dal:spec). Les sous-agents s\'appellent s-dal:planner, s-dal:tester et s-dal:reviewer. '
+  const note = 'S-DAL est fourni ici par son plugin. Les commandes portent son nom : /s-dal:vision, /s-dal:spec, /s-dal:implement, /s-dal:review, /s-dal:flush, /s-dal:adr, /s-dal:auto '
+    + '(là où un document du projet écrit /spec ou /auto, lis /s-dal:spec ou /s-dal:auto). Les sous-agents s\'appellent s-dal:planner, s-dal:tester et s-dal:reviewer. '
     + `Projet${active.length > 1 ? 's' : ''} S-DAL de cette session : ${active.join(', ')}. Place-toi à la racine du projet avant de lancer une commande. `
-    + 'L\'approbation d\'une spec se fait sur l\'ordinateur de l\'humain : pousse la branche, puis demande-lui de l\'approuver depuis son tableau de bord.';
+    + 'En mode complet, l\'approbation d\'une spec se fait sur l\'ordinateur de l\'humain : pousse la branche, puis demande-lui de l\'approuver depuis son tableau de bord. '
+    + 'En mode simple (annoncé ci-dessus par le projet), tu appliques /s-dal:auto de toi-même dès qu\'une demande change le code, et l\'humain répond à tes questions dans ce fil.';
   const base = first?.parsed?.hookSpecificOutput ? first.parsed : { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: first?.text ?? '' } };
   base.hookSpecificOutput.additionalContext = [base.hookSpecificOutput.additionalContext, note].filter(Boolean).join('\n\n');
   out(base);

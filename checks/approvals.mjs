@@ -5,13 +5,15 @@ import { createHash } from 'node:crypto';
 import { writeFileSync, mkdirSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { ROOT, read, frontmatter, listSpecs, findSpec, APPROVALS_DIR } from './lib.mjs';
+import { ROOT, read, frontmatter, listSpecs, findSpec, APPROVALS_DIR, loadConfig, modeOf } from './lib.mjs';
 
 /** Ancien registre unique : encore lu, plus jamais écrit. */
 export const REGISTRY = 'docs/quality/approvals.json';
 /** Une approbation par fichier (SPEC-NNNN.json) : deux branches qui approuvent chacune une spec ne se gênent pas. */
 export const REGISTRY_DIR = APPROVALS_DIR;
 export const APPROVED_STATES = ['approuvée', 'en cours', 'en revue', 'terminée'];
+/** Marque d'une validation faite par l'agent en mode simple (tools/auto.mjs engage), par opposition à une approbation humaine. */
+export const AGENT_VIA = 'mode simple';
 
 /**
  * Empreinte du contrat : sections 1 à 5 de la spec (objectif, périmètre, contrats, contraintes, critères).
@@ -40,19 +42,26 @@ export function loadApprovals() {
   return all;
 }
 
-/** État d'approbation d'une spec : 'aucune' | 'valide' | 'modifiée', avec la dernière approbation. */
-export function approvalOf(spec, approvals = loadApprovals()) {
+/**
+ * État d'approbation d'une spec : 'aucune' | 'valide' | 'modifiée' | 'agent', avec la dernière approbation.
+ * 'agent' : validée par l'agent en mode simple alors que le projet est en mode complet ; cela ne vaut pas approbation
+ * humaine, sauf pour une spec terminée (sa PR a été fusionnée par l'humain).
+ */
+export function approvalOf(spec, approvals = loadApprovals(), cfg = loadConfig()) {
   const history = approvals[spec.id] ?? [];
   const last = history[history.length - 1] ?? null;
   if (!last) return { state: 'aucune', last: null };
-  return { state: last.hash === contractHash(read(spec.path)) ? 'valide' : 'modifiée', last };
+  if (last.hash !== contractHash(read(spec.path))) return { state: 'modifiée', last };
+  const byAgent = last.via === AGENT_VIA && modeOf(cfg) !== 'simple' && spec.statut !== 'terminée';
+  return { state: byAgent ? 'agent' : 'valide', last };
 }
 
 /**
  * Enregistre l'approbation d'une spec par un humain. `seenHash` est l'empreinte de ce que l'humain a lu : si la
- * spec a changé entre la lecture et le clic, l'approbation est refusée.
+ * spec a changé entre la lecture et le clic, l'approbation est refusée. `extra` complète l'entrée du registre :
+ * tools/auto.mjs s'en sert en mode simple (par: 'agent', risque évalué, confirmation de l'humain).
  */
-export function approve(specId, seenHash, via) {
+export function approve(specId, seenHash, via, extra = {}) {
   const spec = findSpec(specId);
   if (!spec) return { ok: false, error: `Spec ${specId} introuvable.` };
   if (spec.archived) return { ok: false, error: 'Cette spec est archivée : elle est close.' };
@@ -65,7 +74,7 @@ export function approve(specId, seenHash, via) {
   let history = [];
   try { history = JSON.parse(read(file)); } catch { history = []; }
   if (!Array.isArray(history)) history = [];
-  history.push({ hash, date: new Date().toISOString(), par: who, via, statut: spec.statut });
+  history.push({ hash, date: new Date().toISOString(), par: who, via, statut: spec.statut, ...extra });
   mkdirSync(join(ROOT, REGISTRY_DIR), { recursive: true });
   writeFileSync(join(ROOT, file), `${JSON.stringify(history, null, 2)}\n`);
   if (spec.statut === 'brouillon') writeFileSync(join(ROOT, spec.path), text.replace(/^statut:.*$/m, 'statut: approuvée'));
@@ -92,8 +101,17 @@ export function approvalProblems(specs = listSpecs()) {
   }
   for (const spec of specs.filter((s) => APPROVED_STATES.includes(s.statut))) {
     const { state } = approvalOf(spec, approvals);
-    if (state === 'aucune') problems.push(`${spec.id} : statut « ${spec.statut} » sans approbation enregistrée — l'approuver depuis le tableau de bord (node tools/dashboard.mjs) ou node tools/approve.mjs ${spec.id}`);
-    if (state === 'modifiée') problems.push(`${spec.id} : le contrat (sections 1 à 5) a changé depuis son approbation — le faire réapprouver par l'humain`);
+    if (state === 'aucune') {
+      problems.push(modeOf() === 'simple'
+        ? `${spec.id} : statut « ${spec.statut} » sans validation enregistrée — repasser par node tools/auto.mjs engage ${spec.id} <10 notes>`
+        : `${spec.id} : statut « ${spec.statut} » sans approbation enregistrée — l'approuver depuis le tableau de bord (node tools/dashboard.mjs) ou node tools/approve.mjs ${spec.id}`);
+    }
+    if (state === 'modifiée') {
+      problems.push(modeOf() === 'simple'
+        ? `${spec.id} : le contrat (sections 0 à 5) a changé depuis sa validation — relancer node tools/auto.mjs engage ${spec.id} <10 notes>`
+        : `${spec.id} : le contrat (sections 1 à 5) a changé depuis son approbation — le faire réapprouver par l'humain`);
+    }
+    if (state === 'agent') problems.push(`${spec.id} : validée par l'agent en mode simple, mais le projet est en mode complet — la faire approuver par l'humain (tableau de bord ou node tools/approve.mjs ${spec.id})`);
   }
   return problems;
 }

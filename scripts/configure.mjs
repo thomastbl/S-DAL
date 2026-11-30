@@ -7,7 +7,7 @@
 import { writeFileSync, mkdirSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { ROOT, loadConfig, read, exists, sh } from '../checks/lib.mjs';
+import { ROOT, loadConfig, read, exists, sh, modeOf, effectiveGate } from '../checks/lib.mjs';
 import { expectedArtifacts } from '../checks/generate.mjs';
 import { relock } from '../checks/governance.mjs';
 
@@ -41,7 +41,8 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
       `  integrity.lock : ${locked} fichiers de gouvernance validés`,
     ]),
     '',
-    `  porte de qualité : ${cfg.gate.mode === 'enforce' ? 'bloquante' : 'avertissement'} · approbation : ${cfg.approval.level} · gardien : ${g.enabled ? `activé (${g.patterns?.length ? `${g.patterns.length} motifs` : 'toutes les commandes'})` : 'désactivé'}`,
+    `  mode : ${modeOf(cfg) === 'simple' ? 'simple (l\'agent va seul de la demande à la PR ; la porte de qualité est toujours bloquante)' : 'complet (tu approuves chaque spec)'}`,
+    `  porte de qualité : ${effectiveGate(cfg).mode === 'enforce' ? 'bloquante' : 'avertissement'} · approbation : ${cfg.approval.level} · gardien : ${g.enabled ? `activé (${g.patterns?.length ? `${g.patterns.length} motifs` : 'toutes les commandes'})` : 'désactivé'}`,
     `  modèles : planner ${cfg.roles?.planner?.model}, tester ${cfg.roles?.tester?.enabled ? cfg.roles.tester.model : 'désactivé'}, reviewer ${cfg.roles?.reviewer?.model}`,
     '  → Le reviewer doit utiliser un modèle différent de celui avec lequel tu codes (roles.reviewer.model).',
     ...(check ? [] : ['  → Redémarre Claude Code pour que les nouveaux réglages s\'appliquent, puis commite.']),

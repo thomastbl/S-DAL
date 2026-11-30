@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { spawnSync } from 'node:child_process';
-import { readInput, decide, repoPath, isProtected, loadConfig, loadState, saveState, ROOT } from './lib.mjs';
+import { readInput, decide, repoPath, isProtected, loadConfig, loadState, saveState, ROOT, modeOf, codeWithoutSpec, HUMAN_PROOF } from './lib.mjs';
 import { formatGrid, scoreGrid } from '../../tools/risk.mjs';
 
 const input = readInput();
@@ -89,8 +89,14 @@ for (const seg of segments) if (commitSkipsHooks(tokens(seg))) deny('« git comm
 const RECORDS = /docs\/quality\/approvals(\.json|\/)|docs\/traces\/[^\s"'`]*\.review\.json/;
 const READERS = /^(cat|head|tail|less|grep|rg|wc|ls|jq|diff|git\s+(diff|log|show|status|add|blame))\b/;
 const redirects = /\btee\b|>/.test(command.replace(/\d?>&\d|\d?>\s*\/dev\/null/g, ''));
-if (RECORDS.test(command) && (redirects || !segments.every((seg) => READERS.test(withoutEnv(seg))))) {
+const readOnly = !redirects && segments.every((seg) => READERS.test(withoutEnv(seg)));
+if (RECORDS.test(command) && !readOnly) {
   deny('les approbations de spec et les verdicts du reviewer ne s\'écrivent pas depuis le shell', [3, 4, 2, 4, 1, 4, 5, 5, 3, 1]);
+}
+// Mode simple : la preuve que l'humain a répondu à une question est écrite par tools/auto.mjs et par le hook
+// prompt-submit. Si l'agent pouvait l'écrire, il se répondrait à lui-même.
+if (HUMAN_PROOF.test(command.split('\\').join('/')) && !readOnly) {
+  deny('la preuve d\'une réponse de l\'humain ne s\'écrit pas depuis le shell : pose ta question et attends sa réponse', [3, 4, 2, 4, 1, 4, 5, 5, 3, 1]);
 }
 
 // Le tableau de bord local (approbations, réglages) est réservé à l'humain : l'agent ne lui parle pas.
@@ -172,6 +178,8 @@ for (const seg of segments) {
   for (const w of writes) {
     const rel = repoPath(normalize(w));
     if (rel && (isProtected(rel, cfg) || isProtected(`${rel.replace(/\/$/, '')}/`, cfg))) deny(`« ${rel} » est un fichier de gouvernance ; écris une proposition dans docs/proposals/`, [3, 3, 2, 3, 1, 3, 4, 4, 3, 1]);
+    const noSpec = rel && codeWithoutSpec(rel, cfg);
+    if (noSpec) decide(input, 'deny', noSpec);
   }
 }
 
@@ -189,7 +197,21 @@ if (/\bgit\s+commit\b/.test(command)) {
 }
 
 // 6. Actions irréversibles ou à large portée : l'humain décide (selon le niveau d'approbation).
-for (const p of patterns.ask) if (new RegExp(p.re, p.flags ?? '').test(command)) ask(p.why, p.grid);
+// Mode simple : l'agent va seul jusqu'à la PR, donc pousser sa branche de travail ne demande pas d'accord. Pousser depuis
+// ou vers une branche protégée en demande toujours un, et la fusion de la PR reste à l'humain.
+function pushesWorkBranchOnly() {
+  if (modeOf(cfg) !== 'simple') return false;
+  const guarded = cfg.git?.protectedBranches ?? [];
+  const current = spawnSync('git', ['rev-parse', '--abbrev-ref', 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout?.trim();
+  if (!current || current === 'HEAD' || guarded.includes(current)) return false;
+  // La branche est lue avant la commande : si la commande en change (ou change de dossier), ce contrôle ne vaut plus rien.
+  if (/\bgit\s+(-\S+\s+\S*\s*)*(checkout|switch|branch|worktree|symbolic-ref|update-ref|reset)\b|\bgit\s+(-C|--git-dir|--work-tree)\b|\b(cd|pushd)\b|\bGIT_(DIR|WORK_TREE)=/.test(command)) return false;
+  const pushes = segments.filter((seg) => /\bgit\s+push\b/.test(seg));
+  const targets = (seg) => tokens(seg).flatMap((t) => t.split(':')).map((t) => t.replace(/^\+?(refs\/heads\/)?/, ''));
+  return pushes.every((seg) => !/(^|\s)(--all|--mirror|--tags)(\s|$)/.test(seg) && !targets(seg).some((t) => guarded.includes(t)));
+}
+const freePush = pushesWorkBranchOnly();
+for (const p of patterns.ask) if (!(p.id === 'push' && freePush) && new RegExp(p.re, p.flags ?? '').test(command)) ask(p.why, p.grid);
 for (const seg of segments) if (startsWith(seg, cfg.approval?.ask)) ask(`commande soumise à approbation par la configuration (${seg.slice(0, 60)})`);
 
 // 7. Commandes de lecture et de contrôle connues : pas de demande inutile.

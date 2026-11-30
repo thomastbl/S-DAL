@@ -8,7 +8,7 @@ le dépôt suffit.
 
 | Élément | Détail |
 |---|---|
-| Commandes | `/s-dal:vision`, `/s-dal:spec`, `/s-dal:implement`, `/s-dal:review`, `/s-dal:flush`, `/s-dal:adr` |
+| Commandes | `/s-dal:vision`, `/s-dal:spec`, `/s-dal:implement`, `/s-dal:review`, `/s-dal:flush`, `/s-dal:adr`, `/s-dal:auto` |
 | Sous-agents | `s-dal:planner`, `s-dal:tester`, `s-dal:reviewer` |
 | Garde-fous | ceux du projet lui-même : le plugin retrouve le projet et lance les fichiers de son dossier `.claude/hooks/` |
 
@@ -51,7 +51,14 @@ branche principale. Ce numéro est relevé par la machine, pas à la main : `nod
 plugin et relève la version si son contenu diffère de la branche principale, et la porte de qualité refuse une PR qui
 modifie le plugin sans relever sa version.
 
-## Travailler dans un fil
+## Travailler dans un fil, en mode simple
+
+Si le projet est en mode simple (`mode: "simple"` dans son `project.config.json`), écris simplement ta demande dans
+le fil. Claude applique `/s-dal:auto` de lui-même : spec, validation par la machine, tests, code, revue, puis PR. S'il
+a besoin de ton avis, il te pose une ou deux questions dans le fil et attend ta réponse. Tu n'as rien à approuver sur
+ton ordinateur : tu fusionnes la PR quand elle te convient.
+
+## Travailler dans un fil, en mode complet
 
 1. Demande au fil : « lance `/s-dal:spec` pour … » (ou `/s-dal:spec F3`). Le fil écrit la spec sur sa branche et la pousse.
 2. Sur ton ordinateur, ouvre le tableau de bord du projet. Dans le panneau **Fils cloud** : *Actualiser*,

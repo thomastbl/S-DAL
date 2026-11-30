@@ -166,6 +166,7 @@
   ],
   "ask": [
     {
+      "id": "push",
       "re": "\\bgit\\s+push\\b",
       "why": "publication sur le dépôt distant",
       "grid": [

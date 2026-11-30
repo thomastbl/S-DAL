@@ -131,7 +131,7 @@ cfg.project.type = cfg.stacks.map((s) => s.preset).join(' + ') || null;
 writeFileSync(join(ROOT, CONFIG_FILE), `${JSON.stringify(cfg, null, 2)}\n`);
 if (!args.includes('--keep-kits') && !adopt) rmSync(join(PRESETS, 'kits'), { recursive: true, force: true });
 // Le plugin et son catalogue appartiennent au dépôt S-DAL lui-même, pas aux projets créés avec lui.
-if (!adopt) for (const own of ['plugin', '.claude-plugin', 'scripts/build-plugin.mjs']) rmSync(join(ROOT, own), { recursive: true, force: true });
+if (!adopt) for (const own of ['plugin', '.claude-plugin', 'scripts/build-plugin.mjs', 'selftest']) rmSync(join(ROOT, own), { recursive: true, force: true });
 
 // Certains moteurs embarquent dans le jeu exporté tout ce qu'ils trouvent dans le projet. Un fichier marqueur
 // (.gdignore pour Godot) dans les dossiers propres à S-DAL les en écarte. Un dossier qui contient déjà des

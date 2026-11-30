@@ -16,3 +16,4 @@ empreinte ne correspond plus à `checks/integrity.lock` et le contrôle `integri
 | `flush` | template | Read, Grep, Glob, Edit, Write, Bash | à l'initialisation |
 | `adr` | template | Read, Grep, Glob, Write, Edit, Bash | à l'initialisation |
 | `vision` | template | Read, Grep, Glob, Write, Edit, Bash | à l'initialisation |
+| `auto` | template | Read, Grep, Glob, Edit, Write, Bash, Agent | à l'initialisation |
