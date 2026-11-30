@@ -2,7 +2,7 @@
 // qu'ils sont à jour. Une seule source de vérité : la configuration.
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { ROOT, read, exists } from './lib.mjs';
+import { ROOT, read, exists, modeOf, simpleSettings } from './lib.mjs';
 import { principlesBlock } from './principles.mjs';
 
 const GUARDIAN_PROMPT = [
@@ -40,7 +40,9 @@ export function settingsFor(cfg) {
         'Bash(node checks/run.mjs --relock*)', 'Bash(node scripts/init.mjs*)', 'Bash(node scripts/configure.mjs*)', 'Bash(node scripts/adopt.mjs*)', 'Bash(node scripts/update.mjs*)',
         'Bash(node tools/dashboard.mjs*)', 'Bash(node tools/approve.mjs*)', 'Bash(node tools/assistant.mjs*)', 'WebFetch(domain:localhost)', 'WebFetch(domain:127.0.0.1)',
       ],
-      ask: ['Bash(git push *)', 'Bash(npm publish *)', 'Bash(gh pr merge *)'],
+      // Mode simple : l'agent pousse seul sa branche de travail (le garde-fou guard-bash refuse toujours les branches
+      // protégées) ; publier un paquet et fusionner une PR restent soumis à l'humain.
+      ask: [...(modeOf(cfg) === 'simple' ? [] : ['Bash(git push *)']), 'Bash(npm publish *)', 'Bash(gh pr merge *)'],
     },
     hooks: {
       PreToolUse: [
@@ -109,6 +111,58 @@ function withSection(doc, start, end, content, { heading, before } = {}) {
   return at >= 0 ? `${doc.slice(0, at)}${section}${doc.slice(at)}` : `${doc.trimEnd()}\n\n${section.trimEnd()}\n`;
 }
 
+const M_START = '<!-- mode:début (généré par scripts/configure.mjs à partir de project.config.json → mode) -->';
+const M_END = '<!-- mode:fin -->';
+
+/** Section 2 de la constitution (CLAUDE.md) : le workflow piloté par la spec, tel que le mode du projet le fait vivre. */
+export function workflowBlock(cfg) {
+  if (modeOf(cfg) !== 'simple') {
+    return [
+      'Mode **complet** (`project.config.json` → `mode`) : l\'humain lance chaque étape et approuve chaque spec.',
+      '1. **Spec** (`/spec`) : toute modification de code part d\'une spec de `docs/specs/`, conçue par le sous-agent',
+      '   `planner` (lecture seule). La spec est la source unique de vérité ; le code s\'y conforme, pas l\'inverse.',
+      '2. **Approbation** : seul l\'humain approuve une spec (tableau de bord ou `node tools/approve.mjs`). Si tu modifies',
+      '   son contrat (sections 1 à 5) ensuite, l\'approbation tombe : tu t\'arrêtes et tu demandes une nouvelle approbation.',
+      '3. **Implémentation** (`/implement SPEC-NNNN`) : une tâche atomique à la fois — tâche déclarée, test d\'abord',
+      '   (sous-agent `tester`), code, `node checks/run.mjs --changed`, tâche cochée, commit `SPEC-NNNN: verbe quoi`.',
+      '4. **Écart** : si le code doit s\'écarter de la spec, tu t\'arrêtes et tu mets d\'abord la spec à jour (section',
+      '   « Écarts »), avec l\'accord de l\'humain si le périmètre change.',
+      '5. **Revue** (`/review`) : contrôles stricts, puis sous-agent `reviewer`, qui part d\'un contexte propre et note.',
+      '6. **Trace** : `docs/traces/SPEC-NNNN.md` — décisions, alternatives rejetées, risques, graphe d\'exécution.',
+    ].join('\n');
+  }
+  const { tasksMax } = simpleSettings(cfg);
+  return [
+    'Mode **simple** (`project.config.json` → `mode`) : l\'humain écrit sa demande en langage courant ; tu enchaînes seul',
+    'toutes les étapes avec la skill `auto` (`/auto`), sans attendre de commande, et tu t\'arrêtes à la PR.',
+    '1. **Spec** : toute demande qui change le code devient d\'abord une spec de `docs/specs/`, conçue par le sous-agent',
+    '   `planner` (lecture seule). Elle recopie la demande d\'origine et reste la source unique de vérité.',
+    '2. **Validation** : `node tools/auto.mjs engage SPEC-NNNN <10 notes de risque>` remplace l\'approbation humaine',
+    `   quand la demande est claire, peu risquée et tient en ${tasksMax} tâches. S'il refuse, tu poses une ou deux questions`,
+    '   simples à l\'humain et tu attends sa réponse : tu ne te réponds pas à sa place. Si le contrat (sections 0 à 5)',
+    '   change ensuite, tu repasses par cette commande. Sans spec validée, l\'écriture de code est refusée.',
+    '3. **Implémentation** : une tâche atomique à la fois — tâche déclarée, test d\'abord (sous-agent `tester`), code,',
+    '   `node checks/run.mjs --changed`, tâche cochée, commit `SPEC-NNNN: verbe quoi`.',
+    '4. **Écart** : si le code doit s\'écarter de la spec, tu mets d\'abord la spec à jour (section « Écarts ») ; si le',
+    '   périmètre change, tu redemandes à l\'humain.',
+    '5. **Revue** : contrôles stricts, puis sous-agent `reviewer`, qui part d\'un contexte propre, note, et vérifie que',
+    '   la spec traduit bien la demande d\'origine. Tu corriges et tu refais relire jusqu\'au vert.',
+    '6. **Trace et PR** : `docs/traces/SPEC-NNNN.md`, mémoire stabilisée, puis PR avec son résumé pour humain. Seul',
+    '   l\'humain fusionne. Un ADR ne s\'écrit que pour un vrai choix d\'architecture, coûteux à défaire.',
+  ].join('\n');
+}
+
+/**
+ * Constitution avec sa section 2 à jour. Une constitution d'avant le réglage « mode » n'a pas de marqueurs : sa section 2
+ * est remplacée en entier, mais seulement une fois le mode réglé dans la configuration.
+ */
+function withWorkflow(doc, cfg) {
+  if (doc.includes(M_START)) return withSection(doc, M_START, M_END, workflowBlock(cfg));
+  if (cfg.mode === undefined) return doc;
+  const legacy = /(^## 2\.[^\n]*\n)[\s\S]*?(?=^## 3\.)/m;
+  return legacy.test(doc) ? doc.replace(legacy, (m, heading) => `${heading}${M_START}\n${workflowBlock(cfg)}\n${M_END}\n\n`) : doc;
+}
+
 /** Renvoie { files: { chemin: contenu attendu }, remove: [chemins générés devenus inutiles] }. */
 export function expectedArtifacts(cfg) {
   const files = {};
@@ -143,6 +197,11 @@ export function expectedArtifacts(cfg) {
       next = withSection(next, P_START, P_END, principlesBlock(cfg), { heading: P_HEADING, before: '## Règles structurelles' });
     }
     if (next !== doc || doc.includes(START)) files['docs/architecture.md'] = next;
+  }
+  if (exists('CLAUDE.md')) {
+    const doc = read('CLAUDE.md').replace(/\r\n/g, '\n');
+    const next = withWorkflow(doc, cfg);
+    if (next !== doc || doc.includes(M_START)) files['CLAUDE.md'] = next;
   }
   for (const role of ['planner', 'tester', 'reviewer']) {
     const p = `.claude/agents/${role}.md`;

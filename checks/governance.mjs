@@ -4,6 +4,7 @@ import { readdirSync, writeFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   ROOT, read, exists, sh, listFiles, baseRef, currentBranch, ok, fail, skipped, listSpecs, findSpec, protectedFiles, frontmatter, isTestFile, langOf,
+  MODES, modeOf, stackFiles,
 } from './lib.mjs';
 import { expectedArtifacts } from './generate.mjs';
 import { approvalProblems } from './approvals.mjs';
@@ -80,6 +81,11 @@ const config = {
   run({ cfg }) {
     const p = [];
     const levels = ['error', 'warn', 'off'];
+    if (cfg.mode !== undefined && !MODES.includes(cfg.mode)) p.push(`mode : « ${cfg.mode} » (attendu : « simple » ou « complet »)`);
+    for (const k of ['tasksMax', 'reviewRoundsMax']) {
+      const v = cfg.simple?.[k];
+      if (v !== undefined && !(Number.isInteger(v) && v >= 1)) p.push(`simple.${k} doit être un entier ≥ 1`);
+    }
     if (!['warn', 'enforce'].includes(cfg.gate?.mode)) p.push('gate.mode doit valoir « warn » ou « enforce »');
     for (const [id, level] of Object.entries(cfg.gate?.checks ?? {})) if (!levels.includes(level)) p.push(`gate.checks.${id} : « ${level} » (attendu : ${levels.join(', ')})`);
     if (!['manuel', 'semi-auto', 'auto'].includes(cfg.approval?.level)) p.push('approval.level doit valoir « manuel », « semi-auto » ou « auto »');
@@ -277,8 +283,25 @@ const conformite = {
 };
 
 const ACTIVE = ['approuvée', 'en cours', 'en revue', 'terminée'];
+const REVIEWED = ['en revue', 'terminée'];
 
-/** spec-link : une branche / PR = une spec approuvée par l'humain. */
+/** Fichiers que la branche modifie par rapport à sa base (en local : travail non commité compris), ou null sans base. */
+function branchFiles() {
+  const base = baseRef();
+  if (!base) return null;
+  const inCi = Boolean(process.env.GITHUB_BASE_REF);
+  const diff = sh(`git diff --name-only ${inCi ? `${base}...HEAD` : base}`, { timeout: 60_000 });
+  if (diff.code !== 0) return null;
+  const untracked = inCi ? '' : sh('git ls-files --others --exclude-standard', { timeout: 30_000 }).out;
+  return [...new Set(`${diff.out}\n${untracked}`.split('\n').map((f) => f.trim()).filter(Boolean))];
+}
+
+/**
+ * spec-link : une branche / PR = une spec engagée. La spec est citée par le nom de la branche ou par la PR ; à défaut,
+ * c'est celle que la branche apporte ou modifie dans docs/specs/. Une branche qui ne touche à aucun fichier de code n'a
+ * pas besoin de spec. En mode simple, une PR n'est verte que si sa spec est « en revue » : les contrôles
+ * spec-coverage et review s'appliquent alors, et l'humain ne fusionne que du travail relu.
+ */
 const specLink = {
   id: 'spec-link',
   run({ cfg }) {
@@ -286,13 +309,23 @@ const specLink = {
     const branch = currentBranch();
     if (!isPR && (!branch || [...(cfg.git?.protectedBranches ?? []), 'HEAD'].includes(branch))) return skipped(`branche « ${branch ?? '—'} » : rien à relier`);
     const haystack = `${branch}\n${process.env.PR_TITLE ?? ''}\n${process.env.PR_BODY ?? ''}`;
-    const ids = [...new Set([...haystack.matchAll(/SPEC-\d{4,}/g)].map((m) => m[0]))];
+    let ids = [...new Set([...haystack.matchAll(/SPEC-\d{4,}/g)].map((m) => m[0]))];
+    if (!ids.length) {
+      const changed = branchFiles();
+      ids = [...new Set((changed ?? []).map((f) => (f.match(/^docs\/specs\/(SPEC-\d{4,})[^/]*\.md$/) ?? [])[1]).filter(Boolean))];
+      if (!ids.length && changed) {
+        const code = new Set(cfg.stacks.flatMap((stack) => stackFiles(stack, cfg)));
+        if (!changed.some((f) => code.has(f))) return skipped('aucun fichier de code modifié : pas de spec à relier');
+      }
+    }
     if (!ids.length) return fail('aucune spec référencée', `Nommer la branche spec/SPEC-NNNN-… ou citer SPEC-NNNN dans la PR (branche : ${branch}).`);
+    const simple = modeOf(cfg) === 'simple';
     const problems = [];
     for (const id of ids) {
       const s = findSpec(id);
       if (!s) problems.push(`${id} : aucun fichier docs/specs/${id}-*.md`);
-      else if (!ACTIVE.includes(s.statut)) problems.push(`${id} : statut « ${s.statut} » — la spec doit être approuvée par l'humain`);
+      else if (!ACTIVE.includes(s.statut)) problems.push(`${id} : statut « ${s.statut} » — ${simple ? 'la spec doit être validée (node tools/auto.mjs engage)' : 'la spec doit être approuvée par l\'humain'}`);
+      else if (simple && isPR && !REVIEWED.includes(s.statut)) problems.push(`${id} : statut « ${s.statut} » — en mode simple, la PR attend que la spec soit « en revue » (tâches finies, revue indépendante faite)`);
     }
     return problems.length ? fail('spec non conforme', problems) : ok(`relié à ${ids.join(', ')}`);
   },
@@ -365,7 +398,9 @@ const review = {
         if (r.verdict === 'REFUSÉ') problems.push(`${s.id} : verdict REFUSÉ par le critique`);
         if (!(r.score >= min)) problems.push(`${s.id} : score ${r.score ?? '—'}/100 (< ${min})`);
         if ((r.bloquants ?? 0) > 0) problems.push(`${s.id} : ${r.bloquants} point(s) bloquant(s) ouverts`);
-        const stale = changedSinceReview(r.head);
+        // Le verdict vaut pour le code relu tant que la spec est en revue ; une spec terminée est close, et le code
+        // écrit ensuite pour d'autres specs ne périme pas son verdict.
+        const stale = s.statut === 'en revue' ? changedSinceReview(r.head) : null;
         if (stale) problems.push(`${s.id} : ${stale} — relancer /review ${s.id}`);
       } catch { problems.push(`${p} : JSON illisible`); }
     }

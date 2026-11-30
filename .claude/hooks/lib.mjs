@@ -1,9 +1,15 @@
 // Utilitaires des hooks Claude Code. Aucune dépendance externe.
 import { readFileSync, writeFileSync, appendFileSync, mkdirSync, existsSync } from 'node:fs';
 import { join, isAbsolute, relative, resolve, sep } from 'node:path';
-import { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile, stackOf, isIgnoredPath } from '../../checks/lib.mjs';
+import { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile, stackOf, isIgnoredPath, modeOf } from '../../checks/lib.mjs';
 
-export { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile };
+export { ROOT, STATE_DIR, loadConfig, isProtected, listSpecs, activeSpec, archiveClosedSpecs, langOf, isTestFile, modeOf };
+
+/**
+ * Preuves d'une réponse de l'humain (mode simple) : écrites par tools/auto.mjs et par le hook prompt-submit, jamais par
+ * l'agent. Le motif couvre aussi ce qui les fabriquerait depuis le shell : relancer le hook, ou appeler sa fonction.
+ */
+export const HUMAN_PROOF = /\.claude\/state\/(attente-humain|dernier-message-humain)\.json|hooks\/prompt-submit|noteHumanMessage/;
 
 /**
  * Entrée du hook. Quand le garde-fou est lancé par les réglages du dépôt (et non par le plugin S-DAL), il laisse une

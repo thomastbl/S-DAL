@@ -14,7 +14,7 @@ if (!id) {
   if (!specs.length) console.log('Aucune spec pour l\'instant. Dans Claude Code : /spec <besoin>.');
   for (const s of specs) {
     const a = approvalOf(s);
-    const label = { aucune: 'jamais approuvée', valide: `approuvée le ${a.last?.date.slice(0, 10)}`, modifiée: 'contrat modifié depuis l\'approbation' }[a.state];
+    const label = { aucune: 'jamais approuvée', valide: `approuvée le ${a.last?.date.slice(0, 10)}`, modifiée: 'contrat modifié depuis l\'approbation', agent: 'validée par l\'agent (mode simple), pas par toi' }[a.state];
     console.log(`${s.id}  ${String(s.statut).padEnd(10)} ${label.padEnd(40)} ${s.titre ?? ''}`);
   }
   process.exit(0);
