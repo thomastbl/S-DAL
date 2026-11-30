@@ -146,6 +146,22 @@
         5,
         1
       ]
+    },
+    {
+      "re": "\\bgit\\s+push\\b[^|;&\\n]*\\s\\+\\S",
+      "why": "push forcé par « +branche » : réécrit l'historique partagé",
+      "grid": [
+        5,
+        4,
+        3,
+        4,
+        3,
+        4,
+        3,
+        2,
+        5,
+        1
+      ]
     }
   ],
   "ask": [

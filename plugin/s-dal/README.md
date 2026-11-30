@@ -50,7 +50,7 @@ que deux branches approuvées se fusionnent sans conflit.
   explicitement (dans le dépôt, seul l'humain les lance).
 - Le **gardien** (le petit modèle qui juge les commandes sensibles) n'est pas actif : il se règle dans les réglages
   du dépôt, que le fil ne lit pas. Les refus et les demandes d'accord des garde-fous restent actifs.
-- Le modèle du reviewer est fixé à `opus` dans le plugin ; `roles.reviewer.model` ne s'applique pas ici.
+- Le modèle du reviewer est fixé à `sonnet` dans le plugin (distinct d'Opus, avec lequel on code le plus souvent) ; `roles.reviewer.model` ne s'applique pas ici.
 - Le serveur d'outils « contexte » du dépôt n'est pas chargé : les sous-agents utilisent `node tools/ctx.mjs`.
 - Une demande d'accord (par exemple avant un `git push`) met le fil en attente : tu réponds dans le fil. Pour
   l'éviter sur une commande précise, ajoute-la à `approval.allow` dans `project.config.json`.

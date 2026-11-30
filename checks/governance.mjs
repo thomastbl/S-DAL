@@ -306,6 +306,23 @@ const specCoverage = {
   },
 };
 
+/**
+ * Un verdict vaut pour le code qu'il a relu : le hook SubagentStop note le commit (head). Renvoie la raison pour
+ * laquelle le verdict ne couvre plus le code actuel (code modifié depuis, ou commit absent), sinon null.
+ * Seul docs/ peut changer après la revue (trace, statut de la spec, verdict lui-même).
+ */
+function changedSinceReview(head) {
+  if (!/^[0-9a-f]{7,40}$/.test(String(head ?? ''))) return 'verdict sans commit de référence';
+  if (sh(`git cat-file -e ${head}^{commit}`, { timeout: 10_000 }).code !== 0) return `commit de la revue (${head}) introuvable`;
+  // Commits de la branche depuis la revue (sans ceux de la base, qu'une CI fusionne dans sa copie), puis travail non commité.
+  const base = baseRef();
+  const since = sh(`git log --no-merges --name-only --format= ${head}..HEAD${base ? ` ^${base}` : ''}`, { timeout: 30_000 });
+  const dirty = sh('git diff --name-only HEAD', { timeout: 30_000 });
+  if (since.code !== 0 || dirty.code !== 0) return 'impossible de comparer le code au commit de la revue';
+  const code = [...new Set(`${since.out}\n${dirty.out}`.split('\n').map((f) => f.trim()))].filter((f) => f && !f.startsWith('docs/'));
+  return code.length ? `${code.length} fichier(s) modifié(s) depuis la revue (${code.slice(0, 3).join(', ')}${code.length > 3 ? '…' : ''})` : null;
+}
+
 /** review : une spec en revue ou terminée a un verdict du critique indépendant, écrit par le hook et non par l'agent. */
 const review = {
   id: 'review',
@@ -321,6 +338,8 @@ const review = {
         if (r.verdict === 'REFUSÉ') problems.push(`${s.id} : verdict REFUSÉ par le critique`);
         if (!(r.score >= min)) problems.push(`${s.id} : score ${r.score ?? '—'}/100 (< ${min})`);
         if ((r.bloquants ?? 0) > 0) problems.push(`${s.id} : ${r.bloquants} point(s) bloquant(s) ouverts`);
+        const stale = changedSinceReview(r.head);
+        if (stale) problems.push(`${s.id} : ${stale} — relancer /review ${s.id}`);
       } catch { problems.push(`${p} : JSON illisible`); }
     }
     return problems.length ? fail(`${problems.length} problème(s) de revue indépendante`, problems) : ok(`${specs.length} spec(s) revues, score ≥ ${min}`);

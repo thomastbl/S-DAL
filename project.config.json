@@ -121,7 +121,7 @@
       "model": "inherit"
     },
     "reviewer": {
-      "model": "opus",
+      "model": "sonnet",
       "minScore": 70
     },
     "guardian": {

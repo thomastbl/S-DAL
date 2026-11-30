@@ -23,7 +23,8 @@ Spec : $ARGUMENTS
 3. Délègue au sous-agent **s-dal:reviewer** en lui donnant **uniquement** l'identifiant `$ARGUMENTS` et la branche de base.
    Ne lui résume pas ce que tu as fait ni pourquoi : il reconstruit son propre contexte à partir de la spec et du
    diff. Son verdict chiffré est enregistré par un hook dans `docs/traces/$ARGUMENTS.review.json` ; tu ne peux
-   pas écrire ce fichier.
+   pas écrire ce fichier. Le verdict est lié au commit relu : commite tout le code avant de déléguer. Tout
+   changement de code après la revue (hors `docs/`) l'annule, et le contrôle `review` en redemande une.
 4. Pour chaque point `BLOQUANT` ou `À CORRIGER` : corrige, relance l'étape 2, puis redemande une revue. Si tu n'es
    pas d'accord avec un point, ne l'écarte pas : écris ton argument dans la trace et laisse l'humain trancher.
 5. Complète la section « Revue indépendante » de `docs/traces/$ARGUMENTS.md`.
