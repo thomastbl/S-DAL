@@ -137,8 +137,9 @@ Un fil cloud de Projects ne lit pas les réglages du dépôt : ni les commandes,
 Le **plugin S-DAL** (`plugin/s-dal/`, voir son `README.md`) les y apporte : il retrouve le projet dans le fil et lance
 ses propres garde-fous. Ce dépôt sert aussi de catalogue de plugins (`.claude-plugin/marketplace.json`).
 
-- **Installer** : sur claude.ai, *Customize > Plugins > Add > Upload plugin* avec `s-dal-plugin.zip`, puis activer
-  `s-dal` dans *Project settings > Plugins* du projet.
+- **Installer, une seule fois** : sur claude.ai, *Customize > Plugins > Add > Add marketplace* avec `thomastbl/S-DAL`,
+  active *Sync automatically*, puis active `s-dal` dans *Project settings > Plugins* du projet. Le plugin se met
+  ensuite à jour tout seul (détail : `plugin/s-dal/README.md`).
 - **Commandes** : `/s-dal:spec`, `/s-dal:implement`, `/s-dal:review`… Les sous-agents s'appellent `s-dal:planner`,
   `s-dal:tester`, `s-dal:reviewer`.
 - **Approuver et piloter** : toujours sur ton ordinateur. Dans le tableau de bord, le panneau **Fils cloud** liste
@@ -159,7 +160,7 @@ ses propres garde-fous. Ce dépôt sert aussi de catalogue de plugins (`.claude-
   `specs.numbering` vaut `auto` (par l'heure dans le cloud, en suite ailleurs), `suite` ou `horodatage`.
 
 Après une modification d'une commande ou d'un sous-agent du template : `node scripts/build-plugin.mjs` régénère ceux
-du plugin. Les projets créés avec S-DAL ne contiennent ni le plugin ni ce script.
+du plugin et relève sa version si son contenu a changé ; la porte de qualité refuse une PR qui l'oublie. Les projets créés avec S-DAL ne contiennent ni le plugin ni ce script.
 
 ## Tableau de bord
 
