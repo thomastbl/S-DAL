@@ -2,7 +2,6 @@ using System.Collections.Generic;
 
 namespace Game.Core
 {
-    /// <summary>Cœur : règles pures du jeu. Aucun MonoBehaviour, aucun appel au moteur.</summary>
     public sealed class Inventory
     {
         public const int MaxSlots = 12;

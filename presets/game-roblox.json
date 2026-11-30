@@ -67,7 +67,8 @@
       "Le client n'écrit jamais de donnée persistante et ne décide jamais d'une récompense.",
       "Le code commun vit dans `src/shared` sous forme de ModuleScripts sans état global.",
       "`--!strict` en tête de chaque fichier ; pas de `wait()` : utiliser `task.wait`.",
-      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain."
+      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain.",
+      "Une fonctionnalité débranchable = un ModuleScript par côté (`shared`, `server`, `client`) dans un dossier à son nom, requis par un seul script d'amorçage."
     ]
   },
   "protect": [

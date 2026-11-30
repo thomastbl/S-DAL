@@ -1,5 +1,3 @@
-"""Racine de composition : seul endroit qui assemble les couches."""
-
 import sys
 
 from app.domain.task import Task

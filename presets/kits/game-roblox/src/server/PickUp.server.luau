@@ -1,5 +1,4 @@
 --!strict
--- Serveur : fait autorité. Toute action demandée par un client est validée ici.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 

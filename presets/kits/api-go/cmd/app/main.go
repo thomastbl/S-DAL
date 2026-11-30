@@ -1,4 +1,3 @@
-// Racine de composition : seul endroit qui assemble les couches.
 package main
 
 import (

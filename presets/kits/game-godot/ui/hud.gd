@@ -1,5 +1,4 @@
 extends Label
-## Interface : affiche l'état, relaie les actions du joueur vers les systèmes de jeu.
 
 const PickUpItemScript := preload("res://gameplay/pick_up_item.gd")
 

@@ -3,7 +3,6 @@ using Game.Core;
 
 namespace Game.Gameplay
 {
-    /// <summary>Système de jeu : orchestre les règles. Ne connaît pas l'interface.</summary>
     public sealed class PickUpItem
     {
         private readonly Inventory inventory;

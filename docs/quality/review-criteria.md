@@ -16,6 +16,9 @@ leur travail : il cherche ce qu'une machine ne voit pas.
 - Duplication masquée : même logique réécrite ailleurs sous d'autres noms.
 - Abstractions à usage unique, couches d'indirection sans raison.
 - Respect des conventions du code voisin (nommage, gestion d'erreurs).
+- Principes de `docs/architecture.md` que la machine ne voit pas : couplage caché entre modules (événements ou
+  clés nommés par chaîne, état ou tables partagés), ports mal découpés, logique métier dans un adaptateur ou une
+  présentation.
 
 ## 3. Tests — 20 points
 - Les tests vérifient un comportement, pas l'implémentation. Pas de test tautologique.
@@ -32,7 +35,8 @@ leur travail : il cherche ce qu'une machine ne voit pas.
 - Ressources non libérées (fichiers, connexions, abonnements, timers, signaux).
 
 ## 6. Lisibilité pour un humain — 5 points
-- Noms explicites, fonctions courtes, commentaires qui expliquent le *pourquoi*.
+- Noms explicites, fonctions courtes : le code se lit sans commentaire. Si le principe « zéro commentaire » est
+  actif, le *pourquoi* d'une décision est dans la spec ou la trace, pas dans le code.
 - Le « résumé pour humain » de la trace est compréhensible sans connaître le code.
 
 ## Format du rapport

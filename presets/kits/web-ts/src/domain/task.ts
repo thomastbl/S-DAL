@@ -1,4 +1,3 @@
-// Couche domaine : règles métier pures, sans framework ni entrée/sortie.
 export type TaskId = string & { readonly brand: 'TaskId' };
 
 export interface Task {

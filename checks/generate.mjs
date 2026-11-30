@@ -3,6 +3,7 @@
 import { readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { ROOT, read, exists } from './lib.mjs';
+import { principlesBlock } from './principles.mjs';
 
 const GUARDIAN_PROMPT = [
   'Tu es un gardien de sécurité indépendant de l\'agent qui code. Voici un appel d\'outil Bash : $ARGUMENTS.',
@@ -94,6 +95,19 @@ function architectureBlock(cfg) {
 
 const START = '<!-- couches:début (généré par scripts/configure.mjs) -->';
 const END = '<!-- couches:fin -->';
+const P_START = '<!-- principes:début (généré par scripts/configure.mjs) -->';
+const P_END = '<!-- principes:fin -->';
+const P_HEADING = '## Principes de développement (par défaut, réglables : `project.config.json` → `principles`)';
+
+/** Remplace la section entre deux marqueurs ; un document sans marqueurs reçoit la section avant `before`. */
+function withSection(doc, start, end, content, { heading, before } = {}) {
+  const a = doc.indexOf(start); const b = doc.indexOf(end);
+  if (a >= 0 && b > a) return `${doc.slice(0, a)}${start}\n${content}\n${doc.slice(b)}`;
+  if (!heading) return doc;
+  const section = `${heading}\n${start}\n${content}\n${end}\n\n`;
+  const at = before ? doc.indexOf(before) : -1;
+  return at >= 0 ? `${doc.slice(0, at)}${section}${doc.slice(at)}` : `${doc.trimEnd()}\n\n${section.trimEnd()}\n`;
+}
 
 /** Renvoie { files: { chemin: contenu attendu }, remove: [chemins générés devenus inutiles] }. */
 export function expectedArtifacts(cfg) {
@@ -123,9 +137,12 @@ export function expectedArtifacts(cfg) {
     : [];
 
   if (exists('docs/architecture.md')) {
-    const doc = read('docs/architecture.md');
-    const a = doc.indexOf(START); const b = doc.indexOf(END);
-    if (a >= 0 && b > a) files['docs/architecture.md'] = `${doc.slice(0, a)}${START}\n${architectureBlock(cfg)}\n${doc.slice(b)}`;
+    const doc = read('docs/architecture.md').replace(/\r\n/g, '\n');
+    let next = withSection(doc, START, END, architectureBlock(cfg));
+    if (cfg.principles || next.includes(P_START)) {
+      next = withSection(next, P_START, P_END, principlesBlock(cfg), { heading: P_HEADING, before: '## Règles structurelles' });
+    }
+    if (next !== doc || doc.includes(START)) files['docs/architecture.md'] = next;
   }
   for (const role of ['planner', 'tester', 'reviewer']) {
     const p = `.claude/agents/${role}.md`;

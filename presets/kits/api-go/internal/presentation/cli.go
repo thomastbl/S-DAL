@@ -1,4 +1,3 @@
-// Package presentation traduit les entrées utilisateur en appels de cas d'usage.
 package presentation
 
 import (
@@ -10,7 +9,6 @@ import (
 	"example.com/mon-projet/internal/domain"
 )
 
-// Run exécute la commande « complete <id> » et renvoie le texte à afficher.
 func Run(ctx context.Context, repo application.TaskRepository, args []string) string {
 	if len(args) == 0 {
 		return "Usage : complete <id>"

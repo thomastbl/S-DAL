@@ -83,6 +83,7 @@ for (const spec of specs) {
   const stack = { name, preset: id, path, ...structuredClone(preset.stack) };
   for (const layer of Object.values(stack.layers ?? {})) layer.paths = (layer.paths ?? []).map(at);
   if (stack.composition) stack.composition = stack.composition.map(at);
+  if (stack.modules?.paths) stack.modules.paths = stack.modules.paths.map(at);
   if (stack.source) stack.source = stack.source.map(at);
   if (adopt) {
     // Projet existant : pas d'exemple de code ; on ne garde que les commandes dont l'outillage est déjà en place.
@@ -98,7 +99,7 @@ for (const spec of specs) {
         report.push(`  commande écartée : ${key} (${!scriptOk ? `pas de script « ${script} » dans package.json` : `absent : ${needs.slice(0, 2).join(' ou ')}${needs.length > 2 ? ' …' : ''}`}) — à renseigner dans project.config.json`);
       }
     }
-    if (!withLayers) { stack.layers = {}; delete stack.composition; }
+    if (!withLayers) { stack.layers = {}; delete stack.composition; delete stack.modules; }
     delete stack.source;
   }
   if (preset.conventions) stack.conventions = { paths: preset.conventions.paths.map(at), lines: preset.conventions.lines };
@@ -112,8 +113,8 @@ for (const spec of specs) {
 
 if (adopt) {
   // Le code existant n'a pas été écrit sous ces règles : on commence par mesurer, sans bloquer l'agent à chaque édition.
-  for (const id of ['lint', 'types', 'architecture', 'readability', 'duplication', 'prompts', 'skills-audit', 'context-budget']) cfg.gate.checks[id] = 'warn';
-  report.push('  contrôles lint, types, architecture, lisibilité, duplication, prompts, skills-audit et context-budget placés en « warn »');
+  for (const id of ['lint', 'types', 'architecture', 'modularity', 'no-comments', 'readability', 'duplication', 'prompts', 'skills-audit', 'context-budget']) cfg.gate.checks[id] = 'warn';
+  report.push('  contrôles lint, types, architecture, modularité, commentaires, lisibilité, duplication, prompts, skills-audit et context-budget placés en « warn »');
 }
 // Lanceurs à double-clic du tableau de bord, à la racine du projet (aucun fichier existant n'est écrasé).
 const launchers = join(PRESETS, 'launchers');

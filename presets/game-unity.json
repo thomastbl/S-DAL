@@ -76,7 +76,8 @@
       "Pas de `FindObjectOfType`, `GameObject.Find` ni singleton global : les dépendances sont câblées dans `Bootstrap`.",
       "Les données de réglage sont des `ScriptableObject` ; aucune valeur d'équilibrage écrite en dur.",
       "Chaque couche a son assembly definition : une dépendance interdite ne compile pas.",
-      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain."
+      "Un critère de ressenti (rythme, lisibilité, plaisir) est marqué `(manuel)` dans la spec et vérifié par l'humain.",
+      "Une fonctionnalité débranchable = `Assets/Scripts/Features/<Nom>/` avec son propre `.asmdef`, qui ne référence que Core et Gameplay : le compilateur refuse toute autre dépendance. Seul `Bootstrap.cs` le branche."
     ]
   },
   "protect": [

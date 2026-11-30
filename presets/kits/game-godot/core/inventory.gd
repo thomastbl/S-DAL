@@ -1,6 +1,5 @@
 class_name Inventory
 extends RefCounted
-## Cœur : règles pures du jeu. Aucune scène, aucun nœud, aucune entrée/sortie.
 
 const MAX_SLOTS := 12
 

@@ -19,6 +19,8 @@
       "review": "warn",
       "diff-size": "warn",
       "architecture": "error",
+      "modularity": "error",
+      "no-comments": "error",
       "readability": "warn",
       "duplication": "warn",
       "secrets": "error",
@@ -28,6 +30,20 @@
       "tests": "error",
       "security": "warn",
       "perf": "warn"
+    }
+  },
+  "principles": {
+    "modularity": {
+      "enabled": true
+    },
+    "cleanArchitecture": {
+      "enabled": true
+    },
+    "noComments": {
+      "enabled": true,
+      "docComments": false,
+      "allow": [],
+      "exclude": []
     }
   },
   "limits": {

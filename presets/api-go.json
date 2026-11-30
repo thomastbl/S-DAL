@@ -9,23 +9,30 @@
     "layers": {
       "domain": {
         "paths": [
-          "internal/domain"
+          "internal/domain",
+          "internal/features/*/domain"
         ],
         "description": "Entités, règles métier pures, types. Aucun framework, aucune entrée/sortie.",
-        "mayImport": []
+        "mayImport": [],
+        "pure": true,
+        "allowExternal": "^(bytes|cmp|context|errors|fmt|iter|maps|math(/.*)?|regexp|slices|sort|strconv|strings|time|unicode(/.*)?)$"
       },
       "application": {
         "paths": [
-          "internal/application"
+          "internal/application",
+          "internal/features/*/application"
         ],
         "description": "Cas d'usage et ports (interfaces) vers l'extérieur.",
         "mayImport": [
           "domain"
-        ]
+        ],
+        "pure": true,
+        "allowExternal": "^(bytes|cmp|context|errors|fmt|iter|maps|math(/.*)?|regexp|slices|sort|strconv|strings|time|unicode(/.*)?)$"
       },
       "infrastructure": {
         "paths": [
-          "internal/infrastructure"
+          "internal/infrastructure",
+          "internal/features/*/infrastructure"
         ],
         "description": "Implémentations des ports : base de données, HTTP, fichiers, API externes.",
         "mayImport": [
@@ -35,7 +42,8 @@
       },
       "presentation": {
         "paths": [
-          "internal/presentation"
+          "internal/presentation",
+          "internal/features/*/presentation"
         ],
         "description": "Interface, contrôleurs HTTP, ligne de commande.",
         "mayImport": [
@@ -45,8 +53,19 @@
       }
     },
     "composition": [
-      "cmd/**"
+      "cmd/**",
+      "internal/features/*/*.go"
     ],
+    "modules": {
+      "paths": [
+        "internal/features/*"
+      ],
+      "entry": [
+        "*.go"
+      ],
+      "shared": [],
+      "plugPointsMax": 1
+    },
     "commands": {
       "lint": "golangci-lint run ./...",
       "lintFiles": "test -z \"$(gofmt -l {files})\" && go vet {dirs}",
@@ -73,7 +92,8 @@
       "Les erreurs sont enveloppées avec `%w` et comparées avec `errors.Is` / `errors.As`.",
       "`context.Context` est le premier paramètre de toute fonction qui fait une entrée/sortie.",
       "Pas de variable globale modifiable ; les dépendances passent par des interfaces déclarées côté appelant.",
-      "Tests en table, dans le paquet `_test`, sans dépendre de l'ordre d'exécution."
+      "Tests en table, dans le paquet `_test`, sans dépendre de l'ordre d'exécution.",
+      "Une fonctionnalité = un module `internal/features/<nom>/` : ses couches en sous-paquets, et le paquet racine du module qui les assemble ; `cmd/` le branche en une ligne."
     ]
   },
   "protect": [

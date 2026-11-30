@@ -1,6 +1,5 @@
 class_name PickUpItem
 extends RefCounted
-## Système de jeu : orchestre les règles. Ne connaît pas l'interface.
 
 signal item_picked(item_id: StringName, total: int)
 

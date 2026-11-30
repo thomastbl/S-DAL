@@ -4,7 +4,6 @@ using UnityEngine.UI;
 
 namespace Game.UI
 {
-    /// <summary>Interface : affiche l'état, relaie les actions du joueur vers les systèmes de jeu.</summary>
     public sealed class Hud : MonoBehaviour
     {
         [SerializeField] private Text label;
