@@ -26,7 +26,7 @@ import { assertHuman } from './human-only.mjs';
 import { branchesView, fetchRemote, openBranch, sendApprovals, sendSettings, settingsToSend, updateFolder, recheckGithub, nudgeThread, mergePullRequest, verifyBranch } from './branches.mjs';
 import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
 import { modeOf, mergeGuard, simpleNudge, simpleView, unsentView } from './dashboard-simple.mjs';
-import { changeConfig, setMode } from './dashboard-config.mjs';
+import { applySettings, setMode, commandSettings } from './dashboard-config.mjs';
 
 assertHuman('le tableau de bord');
 
@@ -62,13 +62,12 @@ const SETTINGS = [
   { path: 'context.readMaxLines', label: 'Lecture bornée', help: 'Nombre maximal de lignes lues d\'un coup dans un gros fichier.', type: 'number', min: 100, max: 5000, step: 100 },
 ];
 const get = (obj, path) => path.split('.').reduce((o, k) => o?.[k], obj);
-const set = (obj, path, value) => { const keys = path.split('.'); const last = keys.pop(); keys.reduce((o, k) => (o[k] ??= {}), obj)[last] = value; };
 const rawConfig = () => JSON.parse(readFileSync(join(ROOT, CONFIG_FILE), 'utf8'));
 
 function settingsView() {
   const raw = rawConfig();
   const checks = Object.keys(raw.gate?.checks ?? {}).map((id) => ({ path: `gate.checks.${id}`, label: id, type: 'select', options: ['error', 'warn', 'off'], group: 'checks' }));
-  return [...SETTINGS, ...checks].map((s) => ({ ...s, value: get(raw, s.path) }));
+  return [...[...SETTINGS, ...checks].map((s) => ({ ...s, value: get(raw, s.path) })), ...commandSettings(raw)];
 }
 
 const criteriaOf = (text) => [...text.matchAll(/^\s*-\s*\[([ xX])\]\s*\**(CA-\d+)\**([^\n]*)/gm)].map((m) => ({ ca: m[2], done: m[1] !== ' ', manual: /\(manuel\)/i.test(m[3]), text: m[3].replace(/\(manuel\)/i, '').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim() }));
@@ -160,19 +159,6 @@ function diffOf(file) {
 }
 
 /* ---------------------------------------------------------------- écritures (toutes réservées à la session appairée) */
-
-function applySettings(changes) {
-  const schema = Object.fromEntries(settingsView().map((s) => [s.path, s]));
-  for (const [path, value] of Object.entries(changes ?? {})) {
-    const s = schema[path];
-    if (!s) return { ok: false, error: `Réglage inconnu : ${path}` };
-    if (s.type === 'select' && !s.options.includes(value)) return { ok: false, error: `${s.label} : valeur non prévue.` };
-    if (s.type === 'boolean' && typeof value !== 'boolean') return { ok: false, error: `${s.label} : oui ou non attendu.` };
-    if (s.type === 'number' && !(typeof value === 'number' && value >= s.min && value <= s.max)) return { ok: false, error: `${s.label} : nombre entre ${s.min} et ${s.max} attendu.` };
-    if (s.type === 'text' && !(typeof value === 'string' && new RegExp(s.pattern).test(value))) return { ok: false, error: `${s.label} : valeur invalide.` };
-  }
-  return changeConfig((raw) => { for (const [path, value] of Object.entries(changes ?? {})) set(raw, path, value); });
-}
 
 function runChecks() {
   if (checksRunning) return { ok: true, already: true };
@@ -308,7 +294,7 @@ const server = createServer(async (req, res) => {
     else if (url.pathname === '/api/merge') { result = mergeBranch(String(data.branch)); if (result.ok) say(`PR #${result.pr} fusionnée`); }
     else if (url.pathname === '/api/mode') { result = setMode(data.mode); if (result.ok && !result.unchanged) say(`mode de travail : ${result.mode}`); }
     else if (url.pathname === '/api/relock') { result = relockSeen(data.seen); if (result.ok) say(`${result.files} fichiers de gouvernance validés`); }
-    else if (url.pathname === '/api/settings') { result = applySettings(data.changes); if (result.ok) say(`réglages modifiés : ${Object.keys(data.changes ?? {}).join(', ')}`); }
+    else if (url.pathname === '/api/settings') { result = applySettings(settingsView(), data.changes); if (result.ok) say(`réglages modifiés : ${Object.keys(data.changes ?? {}).join(', ')}`); }
     else return send(res, 404, { error: 'Introuvable.' });
     return send(res, result.ok ? 200 : 409, result);
   } catch (e) {

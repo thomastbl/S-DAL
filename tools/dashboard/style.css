@@ -235,6 +235,9 @@ td.n, th.n { text-align: right; }
 .field input[type="number"], .field input[type="text"], .field select { padding: 6px 8px; border: 1px solid var(--trait); border-radius: 4px; background: var(--surface); width: 100%; }
 .field small { color: var(--encre-2); }
 .field.changed label { color: var(--ligne); font-weight: 600; }
+.field.wide { grid-template-columns: minmax(200px, 320px) 1fr; row-gap: 4px; }
+.field.wide small { grid-column: 2; }
+.field input.command { font-family: var(--code); }
 
 .toast { position: fixed; right: 24px; bottom: 24px; background: var(--encre); color: var(--fond); padding: 10px 16px; border-radius: 4px; opacity: 0; transform: translateY(8px); transition: opacity 0.2s, transform 0.2s; pointer-events: none; max-width: 60ch; }
 .toast.show { opacity: 1; transform: none; }
@@ -262,7 +265,8 @@ td.n, th.n { text-align: right; }
   .guide .command code { flex: 1 1 100%; }
   .seg { width: 100%; }
   .seg button { flex: 1 1 auto; padding: 9px 10px; }
-  .field { grid-template-columns: 1fr; gap: 4px; }
+  .field, .field.wide { grid-template-columns: 1fr; gap: 4px; }
+  .field.wide small { grid-column: auto; }
   .signal { grid-template-columns: 22px 1fr; }
   .signal > span:last-of-type, .signal pre { grid-column: 2; }
 }

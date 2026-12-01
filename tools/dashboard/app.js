@@ -557,14 +557,19 @@
       if (s.type === 'select') input = h('select', { id, onchange: (e) => change(e.target.value) }, s.options.map((o) => h('option', { value: o, selected: o === current }, o)));
       else if (s.type === 'boolean') input = h('select', { id, onchange: (e) => change(e.target.value === 'oui') }, ['oui', 'non'].map((o) => h('option', { value: o, selected: (o === 'oui') === Boolean(current) }, o === 'oui' ? 'activé' : 'désactivé')));
       else if (s.type === 'number') input = h('input', { id, type: 'number', min: s.min, max: s.max, step: s.step, value: current, onchange: (e) => change(Number(e.target.value)) });
+      else if (s.type === 'command') input = h('input', { id, type: 'text', class: 'command', value: current, maxlength: s.max, spellcheck: 'false', autocomplete: 'off', placeholder: 'Exemple : npm test', onchange: (e) => change(e.target.value.trim()) });
       else input = h('input', { id, type: 'text', value: current, onchange: (e) => change(e.target.value.trim()) });
-      return h('div', { class: `field${s.path in pending ? ' changed' : ''}` }, h('label', { for: id }, s.label), input, h('small', null, s.help || ''));
+      return h('div', { class: `field${s.type === 'command' ? ' wide' : ''}${s.path in pending ? ' changed' : ''}` }, h('label', { for: id }, s.label), input, h('small', null, s.help || ''));
     };
     const n = Object.keys(pending).length;
+    const commands = settings.filter((s) => s.group === 'commands');
     return [
       head('Réglages', 'Chaque changement régénère les réglages de Claude Code. Redémarre Claude Code ensuite pour qu\'il les prenne en compte.',
         h('button', { class: 'primary', disabled: !n, onclick: saveSettings }, n ? `Enregistrer ${n} changement${n > 1 ? 's' : ''}` : 'Aucun changement')),
       modeChoice('complet', n ? 'Enregistre d\'abord tes changements de réglages : changer de mode recharge la page.' : null),
+      h('section', { class: 'panel' }, h('h2', null, 'Tests du projet'),
+        commands.length ? h('div', { class: 'form' }, commands.map(field))
+          : h('p', { class: 'muted' }, 'Ce projet n\'a pas encore de pile de code déclarée (', h('code', null, 'node scripts/init.mjs --list'), ') : la commande de tests se règle ici une fois la pile choisie.')),
       h('section', { class: 'panel' }, h('h2', null, 'Fonctionnement'), h('div', { class: 'form' }, settings.filter((s) => !s.group).map(field))),
       h('section', { class: 'panel' }, h('h2', null, 'Niveau de chaque contrôle'),
         h('p', { class: 'muted' }, 'error : bloque en mode bloquant. warn : signale sans bloquer. off : coupé.'), h('div', { class: 'form' }, settings.filter((s) => s.group === 'checks').map(field))),
