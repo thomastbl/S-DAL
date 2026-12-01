@@ -9,6 +9,7 @@
   const unfolded = new Map();                       // sections dépliées ou repliées à la main, par identifiant
   let fullSpec = null; let settingsOpen = false; let fetched = false;
   let tell = null;                                  // accord envoyé, mais le fil n'a pas pu être prévenu d'ici : message à lui transmettre
+  let commands = null; let typed = {};              // commande de tests : ce que dit le projet, ce qui est saisi et pas encore enregistré
 
   const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
   const lamp = (state) => h('i', { class: `lamp s-${state}`, 'aria-hidden': 'true' });
@@ -68,6 +69,13 @@
   });
   const sendSettings = () => during('reglages', async () => toast(sentText(await api('/api/send-settings', {}))));
   const sendAgreement = (t) => during('envoi', () => deliver({ branch: t.branch, thread: t.thread }, t.base));
+  const fetchCommands = async () => (await api('/api/settings')).filter((s) => s.type === 'command');
+  const loadCommands = () => act(async () => { commands = await fetchCommands(); render(); });
+  const saveCommands = () => during('commandes', async () => {
+    const r = await api('/api/settings', { changes: typed });
+    typed = {}; commands = await fetchCommands();
+    toast(r.warning ?? 'Commande de tests enregistrée.', Boolean(r.warning));
+  });
   const readSpec = (id) => act(async () => { fullSpec = fullSpec?.id === id ? null : await api(`/api/spec?id=${encodeURIComponent(id)}`); render(); });
 
   /* ------------------------------------------------------------ « À toi » */
@@ -275,9 +283,22 @@
     return h('section', { class: 'block', 'data-key': 'aide' }, fold('aide', 'Comment ça marche', empty,
       h('ol', { class: 'how' }, HOW.map(([title, text], i) => h('li', null, h('span', { class: 'num', 'aria-hidden': 'true' }, String(i + 1)), h('div', null, h('b', null, title), h('p', { class: 'muted' }, text)))))));
   }
+  /** La commande qui lance les tests du projet : une case par pile, enregistrée par le serveur comme tout réglage. */
+  function panelCommands() {
+    if (!commands) return null;
+    if (!commands.length) return h('section', { class: 'panel' }, h('h2', null, 'Tests du projet'), h('p', { class: 'muted' }, 'Ce projet n\'a pas encore de pile de code déclarée : la commande de tests se règle ici une fois la pile choisie.'));
+    const save = h('button', { class: 'primary', disabled: !Object.keys(typed).length || Boolean(busy), onclick: saveCommands }, working('Enregistrer', 'commandes'));
+    // La saisie ne redessine pas la page (le curseur quitterait la case) : seul le bouton suit ce qui a changé.
+    const note = (s) => (e) => { const v = e.target.value.trim(); if (v === s.value) delete typed[s.path]; else typed[s.path] = v; save.disabled = !Object.keys(typed).length || Boolean(busy); };
+    return h('section', { class: 'panel' }, h('h2', null, 'Tests du projet'),
+      h('div', { class: 'form' }, commands.map((s) => h('div', { class: 'field wide' }, h('label', { for: `f-${s.path}` }, s.label),
+        h('input', { id: `f-${s.path}`, type: 'text', class: 'command', 'aria-label': s.label, value: s.path in typed ? typed[s.path] : s.value, maxlength: s.max, spellcheck: 'false', autocomplete: 'off', placeholder: 'Exemple : npm test', oninput: note(s) }),
+        h('small', null, s.help)))),
+      h('div', { class: 'actions' }, save));
+  }
   function sectionSettings() {
     if (!settingsOpen) return null;
-    return h('section', { class: 'block', id: 'reglages', 'data-key': 'reglages' }, modeChoice('simple'),
+    return h('section', { class: 'block', id: 'reglages', 'data-key': 'reglages' }, modeChoice('simple'), panelCommands(),
       h('p', { class: 'muted' }, 'Les autres réglages (niveau de chaque contrôle, modèle du reviewer, seuils) et la vue détaillée des specs sont dans le tableau de bord complet.'));
   }
 
@@ -309,7 +330,7 @@
     document.title = `${view.todo.length ? `(${view.todo.length}) ` : ''}${name} — tableau de bord`;
     $('top-actions').replaceChildren(
       h('button', { disabled: Boolean(busy), onclick: reload }, working('Actualiser', 'fetch')),
-      h('button', { 'aria-expanded': settingsOpen ? 'true' : 'false', onclick: () => { settingsOpen = !settingsOpen; render(); if (settingsOpen) $('reglages')?.scrollIntoView({ block: 'start' }); } }, 'Réglages'));
+      h('button', { 'aria-expanded': settingsOpen ? 'true' : 'false', onclick: () => { settingsOpen = !settingsOpen; render(); if (settingsOpen) $('reglages')?.scrollIntoView({ block: 'start' }); if (settingsOpen && !Object.keys(typed).length) loadCommands(); } }, 'Réglages'));
     const hd = view.headline;
     $('view').replaceChildren(...[
       modeNotice(render),

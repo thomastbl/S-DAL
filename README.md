@@ -366,7 +366,9 @@ celles que l'expression `allowExternal` admet) ou
 
 **Adapter les commandes.** `stacks[].commands` accepte `lint`, `lintFiles` (avec `{files}` ou `{dirs}`), `types`,
 `tests`, `security`, `bench`. Une commande absente est simplement ignorée ; un outil absent est signalé sans bloquer
-en local, et bloque en CI.
+en local, et bloque en CI. La commande de tests se règle aussi sans ouvrir le fichier : case **Commande de
+tests** des *Réglages* du tableau de bord (page simple et page complète), une par pile ; pense ensuite à **Envoyer
+sur GitHub**.
 
 **Ajouter une règle du projet**, par exemple interdire un appel dans une couche :
 ```json

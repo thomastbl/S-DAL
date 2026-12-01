@@ -69,3 +69,39 @@ export function setMode(mode) {
   });
   return r.ok ? { ...r, mode } : r;
 }
+
+/* ---------------------------------------------------------------- commande de tests */
+
+const COMMAND_MAX = 300;
+const CONTROL_CHARS = /[\u0000-\u001f\u007f\u2028\u2029]/;
+const stackLabel = (stack, index) => stack.name ?? stack.preset ?? stack.path ?? `pile ${index + 1}`;
+
+/**
+ * Une case « commande de tests » par pile du projet (stacks[].commands.tests). Les contrôles lancent cette commande
+ * telle quelle, dans un shell : elle ne se règle que par l'humain, depuis sa session appairée, jamais par l'agent.
+ */
+export function commandSettings(raw) {
+  const stacks = Array.isArray(raw.stacks) ? raw.stacks : [];
+  return stacks.map((stack, index) => ({
+    path: `stacks.${index}.commands.tests`, stack: index, type: 'command', group: 'commands', max: COMMAND_MAX,
+    label: stacks.length > 1 ? `Commande de tests (${stackLabel(stack, index)})` : 'Commande de tests',
+    help: `Les contrôles la lancent avant chaque PR, depuis ${!stack.path || stack.path === '.' ? 'la racine du projet' : `le dossier ${stack.path}`}. Sans elle, les tests ne sont pas lancés.`,
+    value: typeof stack.commands?.tests === 'string' ? stack.commands.tests : '',
+  }));
+}
+
+/** Ce qui empêche d'enregistrer cette commande, ou null. Une commande vide est acceptée : elle retire le réglage. */
+export function commandProblem(value) {
+  if (typeof value !== 'string') return 'texte attendu.';
+  if (CONTROL_CHARS.test(value)) return 'une seule ligne, sans retour à la ligne ni tabulation.';
+  if (value.trim().length > COMMAND_MAX) return `${COMMAND_MAX} caractères au plus.`;
+  return null;
+}
+
+/** Écrit la commande de tests d'une pile dans la configuration ; vide, elle est retirée plutôt que laissée à blanc. */
+export function writeCommand(raw, index, value) {
+  const stack = raw.stacks[index];
+  const command = value.trim();
+  if (command) stack.commands = { ...stack.commands, tests: command };
+  else if (stack.commands) delete stack.commands.tests;
+}

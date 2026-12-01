@@ -26,7 +26,7 @@ import { assertHuman } from './human-only.mjs';
 import { branchesView, fetchRemote, openBranch, sendApprovals, sendSettings, settingsToSend, updateFolder, recheckGithub, nudgeThread, mergePullRequest, verifyBranch } from './branches.mjs';
 import { HOST, send, readBody as body, createPairing, listenOnFreePort, openBrowser } from './local-ui.mjs';
 import { modeOf, mergeGuard, simpleNudge, simpleView, unsentView } from './dashboard-simple.mjs';
-import { changeConfig, setMode } from './dashboard-config.mjs';
+import { changeConfig, setMode, commandSettings, commandProblem, writeCommand } from './dashboard-config.mjs';
 
 assertHuman('le tableau de bord');
 
@@ -68,7 +68,7 @@ const rawConfig = () => JSON.parse(readFileSync(join(ROOT, CONFIG_FILE), 'utf8')
 function settingsView() {
   const raw = rawConfig();
   const checks = Object.keys(raw.gate?.checks ?? {}).map((id) => ({ path: `gate.checks.${id}`, label: id, type: 'select', options: ['error', 'warn', 'off'], group: 'checks' }));
-  return [...SETTINGS, ...checks].map((s) => ({ ...s, value: get(raw, s.path) }));
+  return [...[...SETTINGS, ...checks].map((s) => ({ ...s, value: get(raw, s.path) })), ...commandSettings(raw)];
 }
 
 const criteriaOf = (text) => [...text.matchAll(/^\s*-\s*\[([ xX])\]\s*\**(CA-\d+)\**([^\n]*)/gm)].map((m) => ({ ca: m[2], done: m[1] !== ' ', manual: /\(manuel\)/i.test(m[3]), text: m[3].replace(/\(manuel\)/i, '').replace(/\s+/g, ' ').replace(/ ([.,])/g, '$1').trim() }));
@@ -164,14 +164,17 @@ function diffOf(file) {
 function applySettings(changes) {
   const schema = Object.fromEntries(settingsView().map((s) => [s.path, s]));
   for (const [path, value] of Object.entries(changes ?? {})) {
-    const s = schema[path];
+    const s = Object.hasOwn(schema, path) ? schema[path] : null;
     if (!s) return { ok: false, error: `Réglage inconnu : ${path}` };
     if (s.type === 'select' && !s.options.includes(value)) return { ok: false, error: `${s.label} : valeur non prévue.` };
     if (s.type === 'boolean' && typeof value !== 'boolean') return { ok: false, error: `${s.label} : oui ou non attendu.` };
     if (s.type === 'number' && !(typeof value === 'number' && value >= s.min && value <= s.max)) return { ok: false, error: `${s.label} : nombre entre ${s.min} et ${s.max} attendu.` };
     if (s.type === 'text' && !(typeof value === 'string' && new RegExp(s.pattern).test(value))) return { ok: false, error: `${s.label} : valeur invalide.` };
+    if (s.type === 'command' && commandProblem(value)) return { ok: false, error: `${s.label} : ${commandProblem(value)}` };
   }
-  return changeConfig((raw) => { for (const [path, value] of Object.entries(changes ?? {})) set(raw, path, value); });
+  return changeConfig((raw) => {
+    for (const [path, value] of Object.entries(changes ?? {})) { if (schema[path].type === 'command') writeCommand(raw, schema[path].stack, value); else set(raw, path, value); }
+  });
 }
 
 function runChecks() {

@@ -295,7 +295,7 @@ function commandCheck(id, key, fileKey) {
         const cmd = c[fileKey].replace('{files}', list.map((f) => `"${f.slice(prefix.length)}"`).join(' ')).replace('{dirs}', dirs.join(' '));
         return runCommand(id, stack, cmd, { timeout: 90_000 });
       }
-      if (!c[key]) return skipped(`aucune commande « ${key} » (project.config.json → stacks[].commands)`);
+      if (!c[key]) return skipped(`aucune commande « ${key} » (${key === 'tests' ? 'tableau de bord → Réglages, ou ' : ''}project.config.json → stacks[].commands)`);
       return runCommand(id, stack, c[key]);
     },
   };
