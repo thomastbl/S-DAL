@@ -14,6 +14,7 @@ import { homedir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import { assertHuman } from './human-only.mjs';
 import { HOST, send, readBody, createPairing, listenOnFreePort, openBrowser, openFolder, openTerminal } from './local-ui.mjs';
+import { folderLag, updateFolder } from './branches.mjs';
 
 assertHuman('l\'assistant S-DAL');
 
@@ -259,6 +260,20 @@ function update({ path }) {
   return { ok: true, path: dir, updated: count('à mettre à jour'), added: count('à ajouter'), pushed };
 }
 
+/**
+ * Ce dossier S-DAL a-t-il du retard sur son dépôt distant ? Tant qu'il en a, « Mettre à jour S-DAL » n'a rien de
+ * neuf à reporter dans les projets : l'assistant le dit et propose de le rattraper, sans ligne de commande.
+ */
+function sourceView() {
+  const lag = folderLag({ fresh: true });
+  return { behind: lag.behind, base: lag.base, onBase: lag.onBase, reached: lag.reached };
+}
+function updateSource() {
+  const r = updateFolder();
+  if (r.ok) say(`dossier S-DAL mis à jour depuis le dépôt distant (${r.updated} enregistrement(s))`);
+  return r;
+}
+
 async function open({ path, what }) {
   const dir = resolve(String(path || ''));
   if (!known(dir) || !isDir(dir)) return { ok: false, error: 'Ce projet n\'est pas dans ta liste.' };
@@ -315,11 +330,12 @@ const server = createServer(async (req, res) => {
 
     if (!write) {
       if (url.pathname === '/api/state') return send(res, 200, stateView());
+      if (url.pathname === '/api/source') return send(res, 200, sourceView());
       if (url.pathname === '/api/ls') { const r = listDir(url.searchParams.get('path')); return send(res, r.error ? 404 : 200, r); }
       return send(res, 404, { error: 'Introuvable.' });
     }
     const data = await readBody(req);
-    const routes = { '/api/inspect': () => inspect(data.path), '/api/create': () => create(data), '/api/adopt': () => adopt(data), '/api/revert': () => revert(data), '/api/update': () => update(data), '/api/open': () => open(data), '/api/add': () => add(data),
+    const routes = { '/api/inspect': () => inspect(data.path), '/api/create': () => create(data), '/api/adopt': () => adopt(data), '/api/revert': () => revert(data), '/api/update': () => update(data), '/api/update-source': () => updateSource(), '/api/open': () => open(data), '/api/add': () => add(data),
       '/api/forget': () => { saveRegistry(registry().filter((p) => resolve(p.path) !== resolve(String(data.path || '')))); return { ok: true }; } };
     const route = routes[url.pathname];
     if (!route) return send(res, 404, { error: 'Introuvable.' });
