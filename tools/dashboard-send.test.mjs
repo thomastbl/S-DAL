@@ -281,3 +281,45 @@ test('ailleurs que sur la branche principale, rien n\'est proposé ni envoyé', 
   assert.equal(send().ok, false);
   assert.equal(remote('rev-parse', 'main'), start);
 });
+
+test('retard du dossier : rien tant que le dépôt distant n\'a pas avancé, puis le nombre de changements à récupérer', () => {
+  assert.deepEqual(branches.folderLag({ fresh: true }), { git: true, remote: 'origin', base: 'main', onBase: true, reached: true, behind: 0 });
+  elsewhere('docs/ailleurs.md', 'un\n'); elsewhere('docs/ailleurs-2.md', 'deux\n');
+  assert.equal(branches.folderLag().behind, 0, 'sans interroger le dépôt distant, le retard est le dernier connu');
+  assert.equal(branches.folderLag({ fresh: true }).behind, 2);
+  assert.deepEqual(branches.updateFolder(), { ok: true, branch: 'main', updated: 2 });
+  assert.equal(branches.folderLag({ fresh: true }).behind, 0);
+  assert.equal(readFileSync(join(dir, 'docs', 'ailleurs-2.md'), 'utf8'), 'deux\n');
+});
+
+test('retard du dossier : un enregistrement fait ici et pas encore envoyé ne compte pas comme du retard', () => {
+  writeFileSync(join(dir, 'docs', 'ici.md'), 'ici\n');
+  git('add', '--', 'docs/ici.md'); git('commit', '-q', '--no-verify', '-m', 'docs: note locale');
+  assert.equal(branches.folderLag({ fresh: true }).behind, 0);
+});
+
+test('retard du dossier : ailleurs que sur la branche principale, aucun retard n\'est annoncé', () => {
+  elsewhere('docs/ailleurs.md', 'un\n');
+  git('checkout', '-q', '-b', 'claude/essai');
+  assert.deepEqual(branches.folderLag({ fresh: true }), { git: true, remote: 'origin', base: 'main', onBase: false, reached: true, behind: 0 });
+});
+
+test('retard du dossier : si le dépôt distant ne répond pas, c\'est dit et rien n\'est inventé', () => {
+  git('remote', 'set-url', 'origin', join(top, 'introuvable.git'));
+  try {
+    const lag = branches.folderLag({ fresh: true });
+    assert.equal(lag.reached, false);
+    assert.equal(lag.behind, 0);
+  } finally { git('remote', 'set-url', 'origin', origin); }
+});
+
+test('retard du dossier : en avance et en retard à la fois, le retard est annoncé et la mise à jour refuse sans rien toucher', () => {
+  writeFileSync(join(dir, 'docs', 'ici.md'), 'ici\n');
+  git('add', '--', 'docs/ici.md'); git('commit', '-q', '--no-verify', '-m', 'docs: note locale');
+  const head = git('rev-parse', 'HEAD');
+  elsewhere('docs/ailleurs.md', 'un\n');
+  assert.equal(branches.folderLag({ fresh: true }).behind, 1);
+  assert.equal(branches.updateFolder().ok, false);
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  assert.equal(git('status', '--porcelain', '--untracked-files=no'), '');
+});

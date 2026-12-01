@@ -15,6 +15,7 @@
   let state = null;
   let screen = { name: 'home' };
   let confirming = null;
+  let source = null;                                // retard du dossier S-DAL sur son dépôt distant (GitHub)
 
   function toast(msg, bad) { const t = $('toast'); t.textContent = msg; t.className = `toast show${bad ? ' bad' : ''}`; clearTimeout(toast.timer); toast.timer = setTimeout(() => { t.className = 'toast'; }, bad ? 8000 : 3500); }
   function busy(text) { $('busy-text').textContent = text; $('busy').hidden = false; }
@@ -133,11 +134,39 @@
     ? h('span', null, 'Le projet reviendra exactement à son état d\'avant S-DAL. Ferme d\'abord son tableau de bord, Claude Code et l\'éditeur du projet. ', h('button', { class: 'danger', onclick: () => revert(path) }, 'Confirmer l\'annulation'), ' ', h('button', { class: 'link', onclick: () => { confirming = null; render(); } }, 'Garder S-DAL'))
     : h('button', { class: 'link', onclick: () => { confirming = path; render(); } }, 'Annuler l\'installation de S-DAL'));
 
+  /* Le dossier S-DAL lui-même peut avoir du retard sur GitHub (une PR fusionnée, par exemple) : tant qu'il en a,
+     « Mettre à jour S-DAL » ne reporte rien de neuf dans les projets. */
+  async function checkSource() {
+    try { source = await api('/api/source'); } catch { source = null; }
+    if (screen.name === 'home') render();
+  }
+  async function updateSource() {
+    busy('Mise à jour de ton dossier S-DAL depuis GitHub… Ne ferme pas cette page.');
+    try {
+      await api('/api/update-source', {}); idle();
+      source = null; render();
+      toast('Ton dossier S-DAL est à jour. Tu peux maintenant mettre à jour tes projets.');
+      checkSource();
+    } catch (e) { idle(); toast(e.message, true); }
+  }
+  function sourceNotice() {
+    if (!source?.behind) return null;
+    const n = source.behind;
+    return h('div', { class: 'note mode-notice', role: 'status' },
+      h('p', null, h('b', null, 'Ton dossier S-DAL a du retard sur GitHub. '), `${n > 1 ? `${n} changements fusionnés ne sont` : 'Un changement fusionné n\'est'} pas encore sur cet ordinateur : récupère-${n > 1 ? 'les' : 'le'} avant de mettre à jour tes projets.`),
+      h('button', { class: 'primary', onclick: updateSource }, 'Mettre à jour le dossier S-DAL'));
+  }
+
   async function updateProject(path) {
     busy('Mise à jour de S-DAL dans le projet… Ne ferme pas cette page.');
     try {
       const r = await api('/api/update', { path }); idle();
-      if (r.upToDate) toast('Ce projet a déjà la version de S-DAL de ton dossier.');
+      if (r.upToDate) {
+        await checkSource();
+        if (source?.behind) toast('Ce projet a la version de ton dossier S-DAL, mais ce dossier a du retard sur GitHub : mets-le d\'abord à jour, en haut de la page.', true);
+        else if (source && !source.reached) toast('Ce projet a déjà la version de ton dossier S-DAL. GitHub n\'a pas répondu : impossible de savoir si ce dossier est lui-même à jour.', true);
+        else toast('Ce projet a déjà la version de S-DAL de ton dossier.');
+      }
       else toast(`S-DAL mis à jour : ${r.updated} fichier(s) remplacé(s), ${r.added} ajouté(s). Envoi sur GitHub : ${r.pushed ?? 'non'}.`);
     } catch (e) { idle(); toast(e.message, true); }
   }
@@ -181,6 +210,7 @@
     }
     const adding = screen.adding;
     return [
+      sourceNotice(),
       h('div', null, h('h1', null, 'Que veux-tu faire ?'), h('p', { class: 'lead' }, 'S-DAL s\'installe en quelques étapes. Rien n\'est envoyé en ligne.')),
       h('div', { class: 'doors' },
         h('button', { class: 'door', onclick: () => go({ name: 'new', step: 0, type: null, projName: '', parent: state.suggestedParent, inPlace: false }) },
@@ -365,6 +395,7 @@
     try { state = await api('/api/state'); } catch { return; }
     $('app').hidden = false;
     render();
+    if (!state.project) checkSource();
   }
   $('brand').addEventListener('click', () => { if (state) home(); });
   autoPair().then(() => { if (token) start(); else showPairing(); });

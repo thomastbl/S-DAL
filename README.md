@@ -184,6 +184,11 @@ S-DAL* en face du projet ; ou `node scripts/update.mjs /chemin/vers/le-projet` (
 `CLAUDE.md` et `project.config.json` ne sont pas touchés. La mise à jour est refusée si des fichiers du projet sont
 modifiés sans être enregistrés, ou si le projet n'est pas sur sa branche principale.
 
+Le dossier S-DAL lui-même doit d'abord avoir cette nouvelle version. S'il a du retard sur GitHub (une PR fusionnée
+en ligne, par exemple), l'assistant l'affiche en haut de sa page avec un bouton **Mettre à jour le dossier S-DAL** :
+pas de `git pull` à taper. Tant que ce retard existe, *Mettre à jour S-DAL* n'apporte rien de neuf aux projets, et
+l'assistant le dit.
+
 ## Dans le cloud : les fils de Projects
 
 Un fil cloud de Projects ne lit pas les réglages du dépôt : ni les commandes, ni les sous-agents, ni les garde-fous.

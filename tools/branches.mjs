@@ -196,6 +196,24 @@ export function branchesView({ full = false } = {}) {
   return view;
 }
 
+/**
+ * Le retard de ce dossier sur la branche principale du dépôt distant, et rien d'autre : c'est ce que l'assistant
+ * regarde avant de reporter S-DAL dans un projet. `fresh` interroge d'abord le dépôt distant ; s'il ne répond pas
+ * (`reached: false`), le retard donné est le dernier connu. L'attente est courte : pendant ce temps, la page qui
+ * pose la question ne répond à rien d'autre.
+ */
+export function folderLag({ fresh = false } = {}) {
+  const none = { git: false, remote: null, base: null, onBase: false, reached: true, behind: 0 };
+  if (!git(['rev-parse', '--is-inside-work-tree']).ok) return none;
+  const remote = remoteName();
+  if (!remote) return { ...none, git: true };
+  const reached = !fresh || git(['fetch', remote], { timeout: 15_000 }).ok;
+  const base = defaultBranch(remote);
+  const onBase = Boolean(base) && current() === base;
+  const behind = onBase ? Number(git(['rev-list', '--count', `HEAD..${remote}/${base}`]).out || 0) : 0;
+  return { git: true, remote, base, onBase, reached, behind };
+}
+
 /** Met à jour la liste des branches distantes. */
 export function fetchRemote() {
   const remote = remoteName();
