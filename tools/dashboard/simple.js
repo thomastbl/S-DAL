@@ -3,7 +3,7 @@
 // Tout ce qui est affiché est calculé par le serveur (tools/dashboard-simple.mjs) ; ici, on ne fait que le montrer.
 (() => {
   'use strict';
-  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode, unsentText, unsentFiles, sideText, sentText } = window.DASH;
+  const { $, h, day, toast, api, act, copy, markdown, modeChoice, modeNotice, followMode, unsentFiles, sideText, sentText } = window.DASH;
   let view = null; let last = ''; let busy = null;
   let diff = null; const seen = new Set();          // fichiers de règles : celui qui est ouvert, ceux qui ont été regardés
   const unfolded = new Map();                       // sections dépliées ou repliées à la main, par identifiant
@@ -118,7 +118,7 @@
     }
     return h('article', { class: 'card todo', 'data-key': 'todo:reglages' },
       h('h3', null, 'Tes réglages ne sont pas encore sur GitHub'),
-      h('p', null, unsentText(t)), unsentFiles(t),
+      unsentFiles(t),
       h('div', { class: 'actions' }, h('button', { class: 'primary', disabled: Boolean(busy), onclick: sendSettings }, working('Envoyer sur GitHub', 'reglages'))));
   }
 
