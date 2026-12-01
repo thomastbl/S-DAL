@@ -220,3 +220,49 @@ test('commande de tests : une configuration déjà modifiée hors du tableau de 
   assert.equal(config().stacks[0].commands.tests, DOTNET);
   assert.deepEqual(pending(), ['modifié project.config.json']);
 });
+
+const DIFF_LINES = { path: 'limits.diffLines', label: 'Taille maximale d\'une PR', type: 'number', min: 50, max: 5000 };
+const GATE_MODE = { path: 'gate.mode', label: 'Porte de qualité', type: 'select', options: ['warn', 'enforce'] };
+
+test('réglages : une commande de tests et un réglage ordinaire s\'enregistrent ensemble', async () => {
+  const { applySettings, commandSettings } = await load('tools/dashboard-config.mjs');
+  withStacks({ name: 'generic', path: '.', languages: [], layers: {}, commands: {} });
+  const view = [DIFF_LINES, GATE_MODE, ...commandSettings(config())];
+  const r = applySettings(view, { 'stacks.0.commands.tests': DOTNET, 'limits.diffLines': 600 });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(config().stacks[0].commands.tests, DOTNET);
+  assert.equal(config().limits.diffLines, 600);
+  assert.deepEqual(pending(), []);
+  assert.equal(applySettings(view, { 'stacks.0.commands.tests': '' }).ok, true);
+  assert.deepEqual(config().stacks[0].commands, {});
+});
+
+test('réglages : seuls les chemins proposés par le serveur sont acceptés, et un refus n\'écrit rien', async () => {
+  const { applySettings, commandSettings } = await load('tools/dashboard-config.mjs');
+  withStacks({ name: 'generic', path: '.', languages: [], layers: {}, commands: {} });
+  const view = [DIFF_LINES, GATE_MODE, ...commandSettings(config())];
+  const before = readFileSync(configFile, 'utf8'); const lock = readFileSync(lockFile, 'utf8');
+  const refused = [
+    { 'stacks.9.commands.tests': DOTNET }, { 'stacks.0.commands.lint': DOTNET }, { 'stacks.0.install': DOTNET }, { 'approval.allow': ['rm'] },
+    JSON.parse('{"__proto__": {"polluted": true}}'), { constructor: 'x' }, { toString: 'x' },
+    { 'stacks.0.commands.tests': 'npm test\nrm -rf .' }, { 'stacks.0.commands.tests': ['npm test'] }, { 'stacks.0.commands.tests': 'x'.repeat(301) },
+    { 'limits.diffLines': 600, 'stacks.0.commands.tests': 'a\tb' }, { 'limits.diffLines': '600' }, { 'gate.mode': 'off' },
+  ];
+  for (const changes of refused) {
+    const r = applySettings(view, changes);
+    assert.equal(r.ok, false, JSON.stringify(changes));
+    assert.equal(typeof r.error, 'string');
+  }
+  assert.equal(readFileSync(configFile, 'utf8'), before);
+  assert.equal(readFileSync(lockFile, 'utf8'), lock);
+  assert.equal({}.polluted, undefined);
+});
+
+test('commande de tests : une pile mal formée ne fait pas tomber les réglages', async () => {
+  const { commandSettings, writeCommand } = await load('tools/dashboard-config.mjs');
+  const raw = { stacks: [null, 'web', { name: 'api', path: 'api', commands: 'go test' }] };
+  const view = commandSettings(raw);
+  assert.deepEqual(view.map((s) => [s.path, s.stack, s.value]), [['stacks.2.commands.tests', 2, '']]);
+  writeCommand(raw, 2, 'go test ./...');
+  assert.deepEqual(raw.stacks[2].commands, { tests: 'go test ./...' });
+});
