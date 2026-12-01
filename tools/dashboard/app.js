@@ -3,7 +3,7 @@
   'use strict';
   const STATIONS = ['brouillon', 'approuvée', 'en cours', 'en revue', 'terminée'];
   const TABS = [['specs', 'Specs'], ['signaux', 'Signaux'], ['activite', 'Activité'], ['carte', 'Carte'], ['gouvernance', 'Gouvernance'], ['reglages', 'Réglages'], ['guide', 'Guide']];
-  const { $, h, day, toast, api, act, markdown, modeChoice, modeNotice, followMode, unsentText, unsentFiles, sideText, sentText } = window.DASH;
+  const { $, h, day, toast, api, act, markdown, modeChoice, modeNotice, followMode, unsentFiles, sideText, sentText } = window.DASH;
   let state = null; let tab = 'specs'; let selected = null; let detail = null; let diff = null; const viewed = new Set(); let pending = {}; let settings = null; let map = null; let proposal = null; let archive = null;
 
   /* ------------------------------------------------------------ vues */
@@ -612,7 +612,7 @@
       return h('div', { class: 'note mode-notice', role: 'status' }, h('p', null, h('b', null, 'Tes réglages attendent d\'être fusionnés sur GitHub. '), sideText(u.side)),
         u.side.link ? h('a', { class: 'button-link', href: u.side.link, target: '_blank', rel: 'noopener noreferrer' }, 'Ouvrir sur GitHub') : null);
     }
-    return h('div', { class: 'note mode-notice', role: 'status' }, h('div', null, h('p', null, h('b', null, 'Tes réglages ne sont pas encore sur GitHub. '), unsentText(u)), unsentFiles(u)),
+    return h('div', { class: 'note mode-notice', role: 'status' }, h('div', null, h('p', null, h('b', null, 'Tes réglages ne sont pas encore sur GitHub.')), unsentFiles(u)),
       h('button', { class: 'primary', disabled: sendingSettings, onclick: sendSettings }, sendingSettings ? 'Un instant…' : 'Envoyer sur GitHub'));
   }
 

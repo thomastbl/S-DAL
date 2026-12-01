@@ -110,7 +110,6 @@ export function healthView(checks) {
 }
 
 const KINDS = [
-  [/^checks\/integrity\.lock$/, 'ta validation des fichiers de règles'],
   [/^project\.config\.json$/, 'les réglages du projet'],
   [/^(CLAUDE|AGENTS)\.md$/, 'les consignes données à Claude'],
   [/^docs\/architecture\.md$/, 'les règles d\'architecture'],
@@ -127,16 +126,16 @@ const KINDS = [
 export const fileKind = (file) => (KINDS.find(([re]) => re.test(file)) ?? [null, 'un fichier protégé'])[1];
 
 /**
- * Ce que l'humain a réglé ou validé sur cet ordinateur et qui n'est pas encore sur GitHub, dit en clair. `null` : rien.
- * `what` : la nature des fichiers, sans doublon ; `names` : leurs noms ; `saved` : déjà enregistré ici, il ne reste
- * qu'à envoyer ; `side` : déjà parti sur une branche que l'humain doit fusionner (branche principale protégée).
+ * Ce que l'humain a réglé ou validé sur cet ordinateur et qui n'est pas encore sur GitHub. `null` : rien.
+ * `toSend` : il reste quelque chose à envoyer ; `names` : les fichiers qui partiront ; `side` : déjà parti sur une
+ * branche que l'humain doit fusionner (branche principale protégée).
  */
 export function unsentView(settings) {
   const names = settings?.files ?? [];
   const side = settings?.side ?? null;
   const toSend = names.length > 0 || Boolean(settings?.commits);
   if (!toSend && !side) return null;
-  return { toSend, what: [...new Set(names.map(fileKind))], names, saved: toSend && !names.length, side, base: settings.base ?? null };
+  return { toSend, names, side, base: settings.base ?? null };
 }
 
 const num = (id) => Number(String(id).replace(/\D/g, ''));
