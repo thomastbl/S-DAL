@@ -164,6 +164,7 @@
       if (r.upToDate) {
         await checkSource();
         if (source?.behind) toast('Ce projet a la version de ton dossier S-DAL, mais ce dossier a du retard sur GitHub : mets-le d\'abord à jour, en haut de la page.', true);
+        else if (source && !source.reached) toast('Ce projet a déjà la version de ton dossier S-DAL. GitHub n\'a pas répondu : impossible de savoir si ce dossier est lui-même à jour.', true);
         else toast('Ce projet a déjà la version de S-DAL de ton dossier.');
       }
       else toast(`S-DAL mis à jour : ${r.updated} fichier(s) remplacé(s), ${r.added} ajouté(s). Envoi sur GitHub : ${r.pushed ?? 'non'}.`);

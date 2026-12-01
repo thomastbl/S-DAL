@@ -312,3 +312,14 @@ test('retard du dossier : si le dépôt distant ne répond pas, c\'est dit et ri
     assert.equal(lag.behind, 0);
   } finally { git('remote', 'set-url', 'origin', origin); }
 });
+
+test('retard du dossier : en avance et en retard à la fois, le retard est annoncé et la mise à jour refuse sans rien toucher', () => {
+  writeFileSync(join(dir, 'docs', 'ici.md'), 'ici\n');
+  git('add', '--', 'docs/ici.md'); git('commit', '-q', '--no-verify', '-m', 'docs: note locale');
+  const head = git('rev-parse', 'HEAD');
+  elsewhere('docs/ailleurs.md', 'un\n');
+  assert.equal(branches.folderLag({ fresh: true }).behind, 1);
+  assert.equal(branches.updateFolder().ok, false);
+  assert.equal(git('rev-parse', 'HEAD'), head);
+  assert.equal(git('status', '--porcelain', '--untracked-files=no'), '');
+});
