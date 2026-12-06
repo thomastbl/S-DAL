@@ -7,7 +7,7 @@ Il applique les mesures contre l'« entropie agentique » — la dérive progres
 autonomes, rapides et à vue courte. La correspondance mesure par mesure est dans
 [`docs/CONFORMITE.md`](docs/CONFORMITE.md).
 
-**Les réglages se fonts dans `project.config.json`.**
+**Les réglages se font dans `project.config.json`.**
 
 ---
 
