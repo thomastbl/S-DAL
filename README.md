@@ -1,15 +1,13 @@
 # S-DAL — Spec-Driven Agentic Lifecycle
 
-**S-DAL** est un template de projet piloté par agents, pour Claude Code : un dépôt de départ pour **n'importe quel type de projet** (web, API, programme Python, jeu Godot, Unity ou Roblox,
-ou tout autre langage), qui encadre un agent de code pour qu'il ne dérive pas : le code part d'une spec approuvée
-par l'humain, il est jugé par des contrôles automatiques que l'agent ne peut pas modifier, relu par un critique
-indépendant, et chaque décision laisse une trace lisible.
+**S-DAL** est un template de projet piloté par agents : un dépôt de départ qui encadre un agent de code pour qu'il ne dérive pas : le code part d'une spec approuvée
+par l'utilisateur, il est jugé par des contrôles automatiques déterministes, relu par une autre IA qui n'a pas le contexte.
 
 Il applique les mesures contre l'« entropie agentique » — la dérive progressive d'un code écrit par des actions
 autonomes, rapides et à vue courte. La correspondance mesure par mesure est dans
 [`docs/CONFORMITE.md`](docs/CONFORMITE.md).
 
-**Tout se règle dans un seul fichier : `project.config.json`.**
+**Les réglages se fonts dans `project.config.json`.**
 
 ---
 
